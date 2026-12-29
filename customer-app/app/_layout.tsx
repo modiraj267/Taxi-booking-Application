@@ -6,10 +6,19 @@ import { APP_TYPE, appConfig } from '../src/config/env';
 import { storageService } from '../src/services/storageService';
 import { store, useAppDispatch } from '../src/store';
 import { setAuthenticated, setBootstrapped, setUnauthenticated } from '../src/store/slices/authSlice';
+import { ThemeProvider, useAppTheme } from '../src/theme/ThemeContext';
 import type { AuthRefreshResponse, AuthUser } from '../src/types';
+
+const RESTRICTION_CODES = new Set([
+  'ACCOUNT_BLOCKED',
+  'ACCOUNT_SUSPENDED',
+  'ACCOUNT_DELETED',
+  'ACCOUNT_RESTRICTED',
+]);
 
 function SessionBootstrap() {
   const dispatch = useAppDispatch();
+  const { isDark } = useAppTheme();
 
   useEffect(() => {
     let active = true;
@@ -17,6 +26,7 @@ function SessionBootstrap() {
       const seen = await storageService.isOnboarded();
       const access = await storageService.getAccessToken();
       const refresh = await storageService.getRefreshToken();
+      let restrictionMsg: string | null = null;
 
       if (access) {
         try {
@@ -31,12 +41,18 @@ function SessionBootstrap() {
             }
             return;
           }
+          if (meRes.status === 403) {
+            const errBody = (await meRes.json().catch(() => null)) as { code?: string; message?: string } | null;
+            if (errBody?.code && RESTRICTION_CODES.has(errBody.code)) {
+              restrictionMsg = errBody.message ?? 'Your account is restricted.';
+            }
+          }
         } catch {
           // fallback to refresh
         }
       }
 
-      if (refresh) {
+      if (refresh && !restrictionMsg) {
         try {
           const refRes = await fetch(`${appConfig.apiBaseUrl}/auth/refresh`, {
             method: 'POST',
@@ -57,15 +73,22 @@ function SessionBootstrap() {
               }
               return;
             }
+          } else if (refRes.status === 403) {
+            const errBody = (await refRes.json().catch(() => null)) as { code?: string; message?: string } | null;
+            if (errBody?.code && RESTRICTION_CODES.has(errBody.code)) {
+              restrictionMsg = errBody.message ?? 'Your account is restricted.';
+            }
           }
         } catch {
           // fall through to unauthenticated
         }
         await storageService.clearTokens();
+      } else if (restrictionMsg) {
+        await storageService.clearTokens();
       }
 
       if (active) {
-        dispatch(setUnauthenticated());
+        dispatch(setUnauthenticated(restrictionMsg ? { message: restrictionMsg } : undefined));
         dispatch(setBootstrapped({ hasSeenOnboarding: seen }));
       }
     })();
@@ -77,7 +100,7 @@ function SessionBootstrap() {
 
   return (
     <>
-      <StatusBar style="dark" />
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShown: false }} />
     </>
   );
@@ -86,7 +109,9 @@ function SessionBootstrap() {
 export default function RootLayout() {
   return (
     <Provider store={store}>
-      <SessionBootstrap />
+      <ThemeProvider>
+        <SessionBootstrap />
+      </ThemeProvider>
     </Provider>
   );
 }

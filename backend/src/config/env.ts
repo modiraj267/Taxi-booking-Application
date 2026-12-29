@@ -123,6 +123,7 @@ export function getAllowedCorsOrigins(env: AppEnv = getEnv()): string[] {
       out.add(`http://localhost:${env.PORT}`);
       out.add(`http://127.0.0.1:${env.PORT}`);
     }
+    // Always allow configured dev origins explicitly
     return [...out];
   }
   return base;
