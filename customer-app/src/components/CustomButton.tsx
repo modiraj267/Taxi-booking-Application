@@ -1,5 +1,5 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
-import { colors, radii, spacing, typography } from '../theme';
+import { colors, radii, shadows, spacing, typography } from '../theme';
 
 export function CustomButton({
   label,
@@ -12,7 +12,7 @@ export function CustomButton({
   onPress: () => void;
   loading?: boolean;
   disabled?: boolean;
-  variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
+  variant?: 'primary' | 'secondary' | 'danger' | 'dangerOutline' | 'ghost';
 }) {
   const isDisabled = disabled || loading;
   const bg =
@@ -20,15 +20,23 @@ export function CustomButton({
       ? colors.accentDark
       : variant === 'danger'
         ? colors.error
-        : variant === 'secondary'
+        : variant === 'secondary' || variant === 'dangerOutline'
           ? colors.surface
           : 'transparent';
   const fg =
     variant === 'primary' || variant === 'danger'
       ? colors.textInverse
-      : variant === 'secondary'
-        ? colors.textPrimary
-        : colors.textSecondary;
+      : variant === 'dangerOutline'
+        ? colors.error
+        : variant === 'secondary'
+          ? colors.textPrimary
+          : colors.textSecondary;
+  const borderColor =
+    variant === 'secondary'
+      ? colors.borderStrong
+      : variant === 'dangerOutline'
+        ? colors.error
+        : 'transparent';
 
   return (
     <Pressable
@@ -38,26 +46,32 @@ export function CustomButton({
       accessibilityLabel={label}
       style={({ pressed }) => [
         styles.btn,
-        { backgroundColor: bg, borderColor: variant === 'secondary' ? colors.borderStrong : 'transparent' },
-        variant === 'secondary' && { borderWidth: 1 },
+        { backgroundColor: bg, borderColor },
+        (variant === 'secondary' || variant === 'dangerOutline') && styles.outlined,
+        variant === 'primary' && !isDisabled && shadows.button,
         isDisabled && styles.disabled,
         pressed && !isDisabled && styles.pressed,
       ]}
     >
-      {loading ? <ActivityIndicator color={fg} size="small" /> : <Text style={[styles.text, { color: fg }]}>{label}</Text>}
+      {loading ? (
+        <ActivityIndicator color={fg} size="small" />
+      ) : (
+        <Text style={[styles.text, { color: fg }]}>{label}</Text>
+      )}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   btn: {
-    minHeight: 52,
-    borderRadius: radii.control,
+    minHeight: 48,
+    borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.xl,
   },
-  text: { ...typography.bodyMedium },
+  outlined: { borderWidth: 1.2 },
+  text: { ...typography.bodyMedium, fontWeight: '600' },
   disabled: { opacity: 0.45 },
-  pressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
+  pressed: { opacity: 0.88, transform: [{ scale: 0.99 }] },
 });

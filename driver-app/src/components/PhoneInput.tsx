@@ -11,7 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { colors, radii, spacing, typography } from '../theme';
+import { colors, radii, shadows, spacing, typography } from '../theme';
 
 export interface CountryOption {
   code: CountryCode;
@@ -60,14 +60,17 @@ export function PhoneInput({
   value,
   onChangeText,
   error,
+  surface = 'white',
 }: {
   country: CountryOption;
   onSelectCountry: (country: CountryOption) => void;
   value: string;
   onChangeText: (val: string) => void;
   error?: string | null;
+  surface?: 'white' | 'sunken';
 }) {
   const [modalOpen, setModalOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
   const [search, setSearch] = useState('');
 
   const formatted = useMemo(() => {
@@ -89,27 +92,33 @@ export function PhoneInput({
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.label}>Mobile Number</Text>
-      <View style={[styles.row, error ? styles.rowError : null]}>
+      <View
+        style={[
+          styles.row,
+          surface === 'sunken' ? styles.rowSunken : styles.rowWhite,
+          focused && styles.rowFocused,
+          error ? styles.rowError : null,
+        ]}
+      >
         <Pressable
           onPress={() => setModalOpen(true)}
           style={styles.countryBtn}
           accessibilityRole="button"
           accessibilityLabel={`Country ${country.name} ${country.dialCode}`}
         >
-          <Text style={styles.flag}>{country.flag}</Text>
           <Text style={styles.dialCode}>{country.dialCode}</Text>
-          <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
+          <Ionicons name="chevron-down" size={16} color={colors.textPrimary} />
         </Pressable>
-        <View style={styles.divider} />
         <TextInput
           value={formatted}
           onChangeText={(txt) => onChangeText(txt.replace(/\D/g, '').slice(0, 15))}
-          placeholder={country.code === 'IN' ? '99999 00001' : 'Enter mobile number'}
-          placeholderTextColor={colors.textMuted}
+          placeholder="Phone Number"
+          placeholderTextColor={colors.textSecondary}
           keyboardType="phone-pad"
           autoComplete="tel"
           textContentType="telephoneNumber"
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           style={styles.input}
         />
       </View>
@@ -160,34 +169,38 @@ export function PhoneInput({
 
 const styles = StyleSheet.create({
   wrap: { gap: spacing.xs },
-  label: { ...typography.meta, fontWeight: '600', color: colors.textSecondary },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 54,
-    borderRadius: radii.control,
+    minHeight: 50,
+    borderRadius: radii.sm,
     borderWidth: 1,
-    borderColor: colors.borderStrong,
-    backgroundColor: colors.surface,
-    overflow: 'hidden',
+    paddingHorizontal: spacing.md,
   },
+  rowWhite: {
+    backgroundColor: colors.surface,
+    borderColor: '#EAEAEA',
+    ...shadows.card,
+  },
+  rowSunken: {
+    backgroundColor: colors.surfaceSunken,
+    borderColor: '#EBEBEB',
+  },
+  rowFocused: { borderColor: colors.accentDark, borderWidth: 1.5 },
   rowError: { borderColor: colors.error },
   countryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: spacing.md,
+    paddingRight: spacing.md,
     height: '100%',
   },
-  flag: { fontSize: 20 },
-  dialCode: { ...typography.bodyMedium, color: colors.textPrimary },
-  divider: { width: 1, height: 28, backgroundColor: colors.borderStrong },
+  dialCode: { ...typography.body, fontWeight: '600', color: colors.textPrimary },
   input: {
     flex: 1,
-    paddingHorizontal: spacing.md,
     color: colors.textPrimary,
     ...typography.body,
-    fontWeight: '500',
+    fontSize: 14,
   },
   errorText: { ...typography.caption, color: colors.error },
   modalSafe: { flex: 1, backgroundColor: colors.background },
@@ -209,7 +222,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     minHeight: 46,
     borderRadius: radii.control,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.surfaceSunken,
     borderWidth: 1,
     borderColor: colors.borderStrong,
   },

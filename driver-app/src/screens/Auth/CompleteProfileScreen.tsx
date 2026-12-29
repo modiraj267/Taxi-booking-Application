@@ -1,6 +1,15 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
 import { CustomInput } from '../../components/CustomInput';
@@ -15,8 +24,8 @@ export function CompleteProfileScreen() {
   const dispatch = useAppDispatch();
   const user = useAppSelector((s) => s.auth.user);
   const [fullName, setFullName] = useState(user?.fullName ?? '');
-  const [email, setEmail] = useState(user?.email ?? '');
   const [city, setCity] = useState(user?.city ?? '');
+  const [email, setEmail] = useState(user?.email ?? '');
   const [error, setError] = useState<string | null>(null);
   const [completeProfile, { isLoading }] = useCompleteProfileMutation();
 
@@ -29,8 +38,8 @@ export function CompleteProfileScreen() {
     try {
       const updated = await completeProfile({
         fullName: fullName.trim(),
-        ...(email.trim() ? { email: email.trim() } : {}),
         ...(city.trim() ? { city: city.trim() } : {}),
+        ...(email.trim() ? { email: email.trim() } : {}),
       }).unwrap();
       dispatch(updateUser(updated));
       router.replace('/(driver)/home');
@@ -42,17 +51,49 @@ export function CompleteProfileScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
-        <View style={styles.container}>
-          <CustomHeader title="Basic Driver Profile" />
-          <View style={styles.body}>
-            <Text style={styles.title}>Complete your profile</Text>
-            <Text style={styles.subtitle}>No driving licence, vehicle, or KYC documents are needed in this phase.</Text>
-            {error && <ErrorState message={error} />}
-            <CustomInput label="Full Name" placeholder="e.g. Rohan Shah" value={fullName} onChangeText={setFullName} />
-            <CustomInput label="City (Optional)" placeholder="e.g. Ahmedabad" value={city} onChangeText={setCity} />
-            <CustomInput label="Email (Optional)" placeholder="driver@example.com" keyboardType="email-address" autoCapitalize="none" value={email} onChangeText={setEmail} />
-            <CustomButton label="Save & Open Dashboard" onPress={() => void handleSave()} loading={isLoading} />
+        <CustomHeader elevated title="Personal Info" align="left" />
+        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+          <View style={styles.emblemOuter}>
+            <View style={styles.emblemInner}>
+              <Ionicons name="clipboard-outline" size={30} color={colors.accentDark} />
+            </View>
           </View>
+
+          <Text style={styles.subtitle}>
+            Complete your basic Ride Captain profile. No KYC documents are required in this phase.
+          </Text>
+
+          {error && <ErrorState message={error} />}
+
+          <View style={styles.form}>
+            <CustomInput
+              label="Full Name"
+              placeholder="e.g. Rohan Shah"
+              value={fullName}
+              onChangeText={(txt) => {
+                setFullName(txt);
+                if (error) setError(null);
+              }}
+            />
+            <CustomInput
+              label="City (Optional)"
+              placeholder="e.g. Ahmedabad"
+              value={city}
+              onChangeText={setCity}
+            />
+            <CustomInput
+              label="Email (Optional)"
+              placeholder="driver@example.com"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              value={email}
+              onChangeText={setEmail}
+            />
+          </View>
+        </ScrollView>
+
+        <View style={styles.footer}>
+          <CustomButton label="Continue" onPress={() => void handleSave()} loading={isLoading} />
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -62,8 +103,40 @@ export function CompleteProfileScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   flex: { flex: 1 },
-  container: { flex: 1, paddingHorizontal: spacing.xl },
-  body: { gap: spacing.lg, marginTop: spacing.xl },
-  title: { ...typography.title, color: colors.textPrimary },
-  subtitle: { ...typography.body, color: colors.textSecondary },
+  scroll: {
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.xxl,
+    paddingBottom: spacing.xxl,
+    gap: spacing.xl,
+  },
+  emblemOuter: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    backgroundColor: colors.accentDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
+  },
+  emblemInner: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  subtitle: {
+    ...typography.meta,
+    color: colors.textSecondary,
+    textAlign: 'center',
+  },
+  form: { gap: spacing.lg },
+  footer: {
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    backgroundColor: colors.surfaceSunken,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
 });

@@ -1,16 +1,17 @@
 import { Ionicons } from '@expo/vector-icons';
+import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { colors, spacing, typography } from '../../theme';
+import { colors, spacing } from '../../theme';
 
 export function SplashScreen() {
   return (
     <View style={styles.container}>
+      <StatusBar style="light" />
       <View style={styles.logoWrap}>
-        <Ionicons name="car-sport" size={44} color={colors.textInverse} />
+        <Ionicons name="car" size={44} color={colors.accentDark} />
       </View>
       <Text style={styles.title}>Taxi Customer</Text>
-      <Text style={styles.subtitle}>Fast, reliable rides across your city</Text>
-      <ActivityIndicator color={colors.accentDark} style={{ marginTop: spacing.xxl }} />
+      <ActivityIndicator color={colors.textInverse} style={styles.loader} />
     </View>
   );
 }
@@ -20,18 +21,24 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.background,
+    backgroundColor: colors.accentDark,
     padding: spacing.xxl,
   },
   logoWrap: {
     width: 84,
     height: 84,
-    borderRadius: 24,
-    backgroundColor: colors.accentDark,
+    borderRadius: 42,
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.xl,
   },
-  title: { ...typography.display, color: colors.textPrimary },
-  subtitle: { ...typography.body, color: colors.textSecondary, marginTop: spacing.xs },
+  title: {
+    marginTop: spacing.md,
+    fontSize: 19,
+    fontWeight: '600',
+    color: colors.textInverse,
+  },
+  loader: {
+    marginTop: spacing.xxl,
+  },
 });

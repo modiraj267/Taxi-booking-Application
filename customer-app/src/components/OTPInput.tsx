@@ -1,6 +1,6 @@
-import { useRef, type ComponentRef } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { colors, radii, spacing, typography } from '../theme';
+import { colors, shadows, spacing, typography } from '../theme';
 
 const LENGTH = 6;
 
@@ -14,12 +14,12 @@ export function OTPInput({
   error?: string | null;
 }) {
   const refs = useRef<Array<ComponentRef<typeof TextInput> | null>>([]);
+  const [focusedIndex, setFocusedIndex] = useState<number>(0);
   const digits = Array.from({ length: LENGTH }, (_, i) => value[i] ?? '');
 
   const handleChange = (index: number, raw: string) => {
     const cleaned = raw.replace(/\D/g, '');
 
-    // Full paste / SMS autofill support
     if (cleaned.length > 1) {
       const next = cleaned.slice(0, LENGTH);
       onChangeText(next);
@@ -49,31 +49,38 @@ export function OTPInput({
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.label}>6-Digit Verification Code</Text>
       <View style={styles.row}>
-        {digits.map((digit, i) => (
-          <TextInput
-            key={i}
-            ref={(el) => {
-              refs.current[i] = el;
-            }}
-            value={digit}
-            onChangeText={(txt) => handleChange(i, txt)}
-            onKeyPress={({ nativeEvent }) => handleKeyPress(i, nativeEvent.key)}
-            keyboardType="number-pad"
-            autoComplete={i === 0 ? 'sms-otp' : 'off'}
-            textContentType={i === 0 ? 'oneTimeCode' : 'none'}
-            autoFocus={i === 0}
-            maxLength={i === 0 ? LENGTH : 1}
-            selectTextOnFocus
-            accessibilityLabel={`OTP digit ${i + 1}`}
-            style={[
-              styles.box,
-              digit ? styles.boxFilled : null,
-              error ? styles.boxError : null,
-            ]}
-          />
-        ))}
+        {digits.map((digit, i) => {
+          const isFocused = focusedIndex === i;
+          return (
+            <TextInput
+              key={i}
+              ref={(el) => {
+                refs.current[i] = el;
+              }}
+              value={digit}
+              onChangeText={(txt) => handleChange(i, txt)}
+              onFocus={() => setFocusedIndex(i)}
+              onKeyPress={({ nativeEvent }) => handleKeyPress(i, nativeEvent.key)}
+              placeholder="_"
+              placeholderTextColor={colors.textMuted}
+              keyboardType="number-pad"
+              autoComplete={i === 0 ? 'sms-otp' : 'off'}
+              textContentType={i === 0 ? 'oneTimeCode' : 'none'}
+              autoFocus={i === 0}
+              maxLength={i === 0 ? LENGTH : 1}
+              selectTextOnFocus
+              accessibilityLabel={`OTP digit ${i + 1}`}
+              style={[
+                styles.box,
+                shadows.card,
+                digit ? styles.boxFilled : null,
+                isFocused ? styles.boxFocused : null,
+                error ? styles.boxError : null,
+              ]}
+            />
+          );
+        })}
       </View>
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
     </View>
@@ -82,21 +89,21 @@ export function OTPInput({
 
 const styles = StyleSheet.create({
   wrap: { gap: spacing.sm },
-  label: { ...typography.meta, fontWeight: '600', color: colors.textSecondary },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
   box: {
     flex: 1,
-    height: 56,
-    borderRadius: radii.control,
-    borderWidth: 1.5,
-    borderColor: colors.borderStrong,
-    backgroundColor: colors.surface,
+    height: 52,
+    borderRadius: 14,
+    borderWidth: 1.2,
+    borderColor: colors.textSecondary,
+    backgroundColor: colors.surfaceSunken,
     textAlign: 'center',
-    fontSize: 22,
-    fontWeight: '700',
+    fontSize: 21,
+    fontWeight: '600',
     color: colors.textPrimary,
   },
-  boxFilled: { borderColor: colors.accentDark, backgroundColor: colors.accentSoft },
-  boxError: { borderColor: colors.error },
-  errorText: { ...typography.caption, color: colors.error },
+  boxFilled: { color: colors.textPrimary },
+  boxFocused: { borderColor: colors.accentDark, borderWidth: 2, backgroundColor: colors.surface },
+  boxError: { borderColor: colors.error, borderWidth: 1.5 },
+  errorText: { ...typography.caption, color: colors.error, textAlign: 'center' },
 });

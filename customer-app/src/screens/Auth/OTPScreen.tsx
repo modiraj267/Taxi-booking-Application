@@ -1,6 +1,14 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  SafeAreaView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
 import { ErrorState } from '../../components/ErrorState';
@@ -35,8 +43,8 @@ export function OTPScreen() {
   if (!pending) {
     return (
       <SafeAreaView style={styles.safe}>
-        <View style={styles.container}>
-          <CustomHeader title="Verify Code" onBack={() => router.replace('/(auth)/login')} />
+        <CustomHeader title="Enter OTP" onBack={() => router.replace('/(auth)/login')} />
+        <View style={styles.emptyWrap}>
           <ErrorState message="Your verification session has expired. Please enter your mobile number again." />
           <CustomButton label="Enter Mobile Number" onPress={() => router.replace('/(auth)/login')} />
         </View>
@@ -64,6 +72,7 @@ export function OTPScreen() {
   };
 
   const handleResend = async () => {
+    if (secondsLeft > 0 || resending) return;
     setError(null);
     try {
       const res = await resendOtp({ challengeId: pending.challengeId }).unwrap();
@@ -71,6 +80,7 @@ export function OTPScreen() {
         setPendingChallenge({
           ...pending,
           challengeId: res.challengeId,
+          deliveryMode: res.deliveryMode,
           resendAvailableAt: res.resendAvailableAt,
         }),
       );
@@ -83,34 +93,46 @@ export function OTPScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
+        <CustomHeader onBack={() => router.back()} />
         <View style={styles.container}>
-          <CustomHeader title="Verify OTP" onBack={() => router.back()} />
-          <View style={styles.body}>
-            <Text style={styles.title}>Enter verification code</Text>
+          <View style={styles.headingWrap}>
+            <Text style={styles.title}>Enter OTP</Text>
+            <Text style={styles.subtitle}>
+              {pending.deliveryMode === 'CONSOLE'
+                ? 'Local dev OTP printed in backend terminal (no SMS sent).'
+                : 'Enter OTP received on your mobile number'}
+            </Text>
             <View style={styles.phoneRow}>
-              <Text style={styles.subtitle}>
-                {pending.deliveryMode === 'CONSOLE'
-                  ? `Local dev OTP generated for ${pending.maskedPhone} (check backend terminal — no SMS sent).`
-                  : `Verification code sent to ${pending.maskedPhone}`}
-              </Text>
+              <Text style={styles.phoneText}>{pending.maskedPhone}</Text>
               <Pressable onPress={() => router.back()} hitSlop={8}>
-                <Text style={styles.changeText}>Change</Text>
+                <Text style={styles.editText}>Edit</Text>
               </Pressable>
             </View>
-            {error && <ErrorState message={error} />}
-            <OTPInput value={otp} onChangeText={(v) => { setOtp(v); if (error) setError(null); }} />
-            <CustomButton label="Verify & Continue" onPress={() => void handleVerify()} loading={verifying} />
-            <CustomButton
-              label={secondsLeft > 0 ? `Resend code in ${secondsLeft}s` : 'Resend OTP'}
-              variant="secondary"
-              disabled={secondsLeft > 0}
-              loading={resending}
-              onPress={() => void handleResend()}
-            />
-            <Text style={styles.helpText}>
-              Didn’t receive a code? Confirm your mobile number, wait for the countdown, and tap Resend OTP.
-            </Text>
           </View>
+
+          {error && <ErrorState message={error} />}
+
+          <OTPInput
+            value={otp}
+            onChangeText={(v) => {
+              setOtp(v);
+              if (error) setError(null);
+            }}
+          />
+
+          <View style={styles.resendWrap}>
+            <Pressable onPress={() => void handleResend()} disabled={secondsLeft > 0 || resending} hitSlop={8}>
+              <Text style={[styles.resendText, secondsLeft > 0 && styles.resendMuted]}>
+                {resending
+                  ? 'Sending new code...'
+                  : secondsLeft > 0
+                    ? `Resend OTP in ${secondsLeft}s`
+                    : 'Resend OTP'}
+              </Text>
+            </Pressable>
+          </View>
+
+          <CustomButton label="Verify & Continue" onPress={() => void handleVerify()} loading={verifying} />
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -120,11 +142,60 @@ export function OTPScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   flex: { flex: 1 },
-  container: { flex: 1, paddingHorizontal: spacing.xl, gap: spacing.lg },
-  body: { gap: spacing.lg, marginTop: spacing.xl },
-  title: { ...typography.title, color: colors.textPrimary },
-  phoneRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
-  subtitle: { ...typography.body, color: colors.textSecondary, flexShrink: 1 },
-  changeText: { ...typography.bodyMedium, color: colors.accentDark },
-  helpText: { ...typography.caption, color: colors.textMuted, textAlign: 'center', lineHeight: 18 },
+  emptyWrap: {
+    flex: 1,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.xxl,
+    gap: spacing.lg,
+  },
+  container: {
+    flex: 1,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.xl,
+    gap: spacing.xxl,
+  },
+  headingWrap: {
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  title: {
+    ...typography.title,
+    fontSize: 20,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  subtitle: {
+    ...typography.caption,
+    fontSize: 12,
+    color: colors.textSecondary,
+    textAlign: 'center',
+  },
+  phoneRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.md,
+    marginTop: 2,
+  },
+  phoneText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  editText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.accentDark,
+  },
+  resendWrap: {
+    alignItems: 'center',
+  },
+  resendText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.accentDark,
+  },
+  resendMuted: {
+    color: colors.textMuted,
+  },
 });

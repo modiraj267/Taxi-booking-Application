@@ -1,6 +1,15 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
 import { CustomInput } from '../../components/CustomInput';
@@ -40,13 +49,27 @@ export function CompleteProfileScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
-        <View style={styles.container}>
-          <CustomHeader title="Complete Profile" />
-          <View style={styles.body}>
-            <Text style={styles.title}>Tell us your name</Text>
-            <Text style={styles.subtitle}>Finish setting up your Customer profile to continue to Home.</Text>
-            {error && <ErrorState message={error} />}
-            <CustomInput label="Full Name" placeholder="e.g. Aarav Patel" value={fullName} onChangeText={setFullName} />
+        <CustomHeader title="Personal Info" elevated align="left" />
+        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+          <View style={styles.emblemWrap}>
+            <View style={styles.emblem}>
+              <Ionicons name="person-outline" size={32} color={colors.textInverse} />
+            </View>
+            <Text style={styles.subtitle}>Finish setting up your profile to continue to Ride.</Text>
+          </View>
+
+          {error && <ErrorState message={error} />}
+
+          <View style={styles.form}>
+            <CustomInput
+              label="Full Name"
+              placeholder="e.g. Aarav Patel"
+              value={fullName}
+              onChangeText={(txt) => {
+                setFullName(txt);
+                if (error) setError(null);
+              }}
+            />
             <CustomInput
               label="Email (Optional)"
               placeholder="name@example.com"
@@ -55,8 +78,11 @@ export function CompleteProfileScreen() {
               value={email}
               onChangeText={setEmail}
             />
-            <CustomButton label="Save & Go Home" onPress={() => void handleSave()} loading={isLoading} />
           </View>
+        </ScrollView>
+
+        <View style={styles.footer}>
+          <CustomButton label="Continue" onPress={() => void handleSave()} loading={isLoading} />
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -66,8 +92,37 @@ export function CompleteProfileScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   flex: { flex: 1 },
-  container: { flex: 1, paddingHorizontal: spacing.xl },
-  body: { gap: spacing.lg, marginTop: spacing.xl },
-  title: { ...typography.title, color: colors.textPrimary },
-  subtitle: { ...typography.body, color: colors.textSecondary },
+  scroll: {
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.xxl,
+    paddingBottom: spacing.xxl,
+    gap: spacing.xl,
+  },
+  emblemWrap: {
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  emblem: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    backgroundColor: colors.accentDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  subtitle: {
+    ...typography.meta,
+    color: colors.textSecondary,
+    textAlign: 'center',
+  },
+  form: {
+    gap: spacing.lg,
+  },
+  footer: {
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    backgroundColor: colors.surfaceSunken,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
 });

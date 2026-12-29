@@ -1,26 +1,40 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import {
+  Pressable,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { CustomButton } from '../../components/CustomButton';
 import { useLogoutMutation } from '../../services/api/authApi';
 import { baseApi } from '../../services/api/baseApi';
 import { storageService } from '../../services/storageService';
 import { useAppDispatch, useAppSelector } from '../../store';
 import { setUnauthenticated } from '../../store/slices/authSlice';
-import { colors, radii, spacing, typography } from '../../theme';
+import { colors, radii, shadows, spacing, typography } from '../../theme';
+
+type TabKey = 'home' | 'trips' | 'account';
 
 export function DriverDashboardScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const user = useAppSelector((s) => s.auth.user);
   const [logout, { isLoading }] = useLogoutMutation();
+  const [activeTab, setActiveTab] = useState<TabKey>('home');
 
+  const firstName = (user?.fullName ?? 'Captain').trim().split(/\s+/)[0] ?? 'Captain';
   const initials = (user?.fullName ?? 'D')
     .trim()
     .split(/\s+/)
     .slice(0, 2)
     .map((p) => p[0]?.toUpperCase() ?? '')
     .join('');
+
+  const statusLabel = (user?.driverStatus ?? 'PENDING_VERIFICATION').replace(/_/g, ' ');
 
   const handleLogout = async () => {
     const rt = await storageService.getRefreshToken();
@@ -33,71 +47,137 @@ export function DriverDashboardScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.container}>
-        <View style={styles.header}>
-          <View>
-            <Text style={styles.greeting}>Hello, {user?.fullName ?? 'Driver'}</Text>
-            <Text style={styles.sub}>{user?.city ? `${user.city} · ` : ''}{user?.maskedPhone}</Text>
+      {activeTab === 'home' ? (
+        <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
+          <View style={styles.header}>
+            <View style={styles.headerLeft}>
+              <View style={styles.avatar}>
+                <Text style={styles.avatarText}>{initials}</Text>
+              </View>
+              <View style={{ flexShrink: 1 }}>
+                <Text style={styles.greeting} numberOfLines={1}>Hello {firstName}</Text>
+                <Text style={styles.sub} numberOfLines={1}>
+                  {user?.city ? `${user.city} · ` : ''}
+                  {user?.maskedPhone}
+                </Text>
+              </View>
+            </View>
+            <View style={styles.statusPill}>
+              <Text style={styles.statusPillText}>Offline</Text>
+              <View style={styles.statusDot} />
+            </View>
           </View>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{initials}</Text>
-          </View>
-        </View>
 
-        <View style={styles.statusBanner}>
-          <Ionicons name="shield-outline" size={24} color={colors.warn} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={styles.statusTitle}>Verification Required</Text>
-            <Text style={styles.statusSub}>
-              Account Status: {(user?.driverStatus ?? 'PENDING_VERIFICATION').replace(/_/g, ' ')}. Document KYC & vehicle onboarding will open in a future phase.
+          <View style={styles.statsRow}>
+            <View style={styles.statCard}>
+              <Text style={styles.statValue}>₹0</Text>
+              <Text style={styles.statLabel}>Overall Earning</Text>
+            </View>
+            <View style={styles.statCard}>
+              <Text style={styles.statValue}>0</Text>
+              <Text style={styles.statLabel}>Today Booking</Text>
+            </View>
+          </View>
+
+          <View style={styles.verifyBanner}>
+            <View style={styles.verifyIcon}>
+              <Ionicons name="shield-outline" size={22} color={colors.accentDark} />
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={styles.verifyTitle}>Verification Required</Text>
+              <Text style={styles.verifySub}>
+                Status: {statusLabel}. Document KYC & vehicle onboarding open in the next phase.
+              </Text>
+            </View>
+          </View>
+
+          <Text style={styles.sectionTitle}>New Request</Text>
+          <View style={styles.requestCard}>
+            <View style={styles.requestTop}>
+              <Text style={styles.requestTitle}>No active requests</Text>
+              <View style={styles.soonBadge}>
+                <Text style={styles.soonBadgeText}>Coming Soon</Text>
+              </View>
+            </View>
+            <Text style={styles.requestSub}>
+              Going online and accepting passenger ride requests will unlock after driver KYC verification launches.
             </Text>
-          </View>
-        </View>
-
-        <View style={styles.card}>
-          <View style={styles.cardHead}>
-            <Ionicons name="notifications-off-outline" size={20} color={colors.textMuted} />
-            <Text style={styles.cardTitle}>Ride Requests</Text>
-            <View style={styles.soonBadge}>
-              <Text style={styles.soonText}>Coming Soon</Text>
+            <View style={styles.requestActions}>
+              <View style={styles.declineFake}>
+                <Text style={styles.declineFakeText}>Decline</Text>
+              </View>
+              <View style={styles.acceptFake}>
+                <Text style={styles.acceptFakeText}>Accept</Text>
+              </View>
             </View>
           </View>
-          <Text style={styles.cardSub}>Going online and accepting ride requests are disabled until driver verification launches.</Text>
+        </ScrollView>
+      ) : activeTab === 'trips' ? (
+        <View style={styles.centeredTab}>
+          <View style={styles.emptyIconCircle}>
+            <Ionicons name="time-outline" size={36} color={colors.accentDark} />
+          </View>
+          <Text style={styles.emptyTitle}>No trips yet</Text>
+          <Text style={styles.emptySub}>
+            Completed rides and earnings history will appear here once trips launch.
+          </Text>
         </View>
-
-        <View style={styles.card}>
-          <View style={styles.cardHead}>
-            <Ionicons name="wallet-outline" size={20} color={colors.textMuted} />
-            <Text style={styles.cardTitle}>Earnings Overview</Text>
-            <View style={styles.soonBadge}>
-              <Text style={styles.soonText}>Coming Soon</Text>
+      ) : (
+        <ScrollView contentContainerStyle={styles.container}>
+          <Text style={styles.accountTitle}>Account</Text>
+          <View style={styles.profileCard}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>{initials}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.profileName}>{user?.fullName ?? 'Ride Captain'}</Text>
+              <Text style={styles.profileMeta}>{user?.maskedPhone}</Text>
+              {user?.city ? <Text style={styles.profileMeta}>{user.city}</Text> : null}
+              {user?.email ? <Text style={styles.profileMeta}>{user.email}</Text> : null}
             </View>
           </View>
-          <Text style={styles.cardSub}>Real trip earnings and payout history will appear here once trips are enabled.</Text>
-        </View>
 
-        <View style={styles.mapPreview}>
-          <Ionicons name="navigate-outline" size={34} color={colors.accentDark} />
-          <Text style={styles.mapTitle}>Map Preview Unavailable</Text>
-          <Text style={styles.mapSub}>Live GPS tracking and navigation are not active in this phase.</Text>
-        </View>
+          <View style={styles.verifyBanner}>
+            <Ionicons name="information-circle-outline" size={20} color={colors.accentDark} />
+            <Text style={styles.verifySub}>Driver Status: {statusLabel}</Text>
+          </View>
 
-        <CustomButton label="Sign Out" variant="danger" loading={isLoading} onPress={() => void handleLogout()} />
-      </ScrollView>
+          <CustomButton
+            label="Sign Out"
+            variant="dangerOutline"
+            loading={isLoading}
+            onPress={() => void handleLogout()}
+          />
+        </ScrollView>
+      )}
 
       <View style={styles.bottomNav}>
-        <View style={styles.navItem}>
-          <Ionicons name="grid" size={22} color={colors.accentDark} />
-          <Text style={[styles.navText, { color: colors.accentDark }]}>Dashboard</Text>
-        </View>
-        <View style={styles.navItem}>
-          <Ionicons name="wallet-outline" size={22} color={colors.textMuted} />
-          <Text style={styles.navText}>Earnings</Text>
-        </View>
-        <View style={styles.navItem}>
-          <Ionicons name="person-outline" size={22} color={colors.textMuted} />
-          <Text style={styles.navText}>Account</Text>
-        </View>
+        {(
+          [
+            { key: 'home', label: 'Home', activeIcon: 'home', icon: 'home-outline' },
+            { key: 'trips', label: 'Trips', activeIcon: 'time', icon: 'time-outline' },
+            { key: 'account', label: 'Account', activeIcon: 'person', icon: 'person-outline' },
+          ] as const
+        ).map((tab) => {
+          const active = activeTab === tab.key;
+          return (
+            <Pressable
+              key={tab.key}
+              onPress={() => setActiveTab(tab.key)}
+              style={styles.navItem}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+            >
+              <View style={[styles.navIndicator, active && styles.navIndicatorActive]} />
+              <Ionicons
+                name={active ? tab.activeIcon : tab.icon}
+                size={22}
+                color={active ? colors.accentDark : colors.textSecondary}
+              />
+              <Text style={[styles.navText, active && styles.navTextActive]}>{tab.label}</Text>
+            </Pressable>
+          );
+        })}
       </View>
     </SafeAreaView>
   );
@@ -105,51 +185,191 @@ export function DriverDashboardScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  container: { padding: spacing.xl, gap: spacing.lg, paddingBottom: spacing.xxxl },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  greeting: { ...typography.title, color: colors.textPrimary },
-  sub: { ...typography.meta, color: colors.textSecondary, marginTop: 2 },
-  avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.accentDark, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: colors.textInverse, fontWeight: '700', fontSize: 16 },
-  statusBanner: {
+  container: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xxl,
+    gap: spacing.lg,
+  },
+  header: {
     flexDirection: 'row',
-    gap: spacing.md,
     alignItems: 'center',
-    backgroundColor: colors.warnBg,
-    borderRadius: radii.card,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.warnBorder,
-  },
-  statusTitle: { ...typography.bodyMedium, color: colors.warn },
-  statusSub: { ...typography.meta, color: colors.textSecondary },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.card,
-    padding: spacing.lg,
+    justifyContent: 'space-between',
     gap: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
+    paddingBottom: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
   },
-  cardHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  cardTitle: { ...typography.heading, color: colors.textPrimary, flex: 1 },
-  cardSub: { ...typography.meta, color: colors.textSecondary },
-  soonBadge: { backgroundColor: colors.accentSoft, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.pill },
-  soonText: { ...typography.caption, color: colors.accentDark },
-  mapPreview: {
-    height: 160,
-    borderRadius: radii.card,
-    backgroundColor: colors.surfaceSunken,
-    borderWidth: 1,
-    borderColor: colors.border,
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    flex: 1,
+  },
+  avatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.accentDark,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: spacing.xs,
-    padding: spacing.xl,
   },
-  mapTitle: { ...typography.heading, color: colors.textPrimary },
-  mapSub: { ...typography.meta, color: colors.textSecondary, textAlign: 'center' },
-  bottomNav: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: spacing.md, backgroundColor: colors.surface, borderTopWidth: 1, borderColor: colors.border },
-  navItem: { alignItems: 'center', gap: 2 },
-  navText: { ...typography.caption, color: colors.textMuted },
+  avatarText: { color: colors.textInverse, fontWeight: '700', fontSize: 16 },
+  greeting: { ...typography.heading, fontSize: 17, fontWeight: '700', color: colors.textPrimary },
+  sub: { ...typography.meta, color: colors.textSecondary },
+  statusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.surfaceSunken,
+    paddingLeft: spacing.md,
+    paddingRight: 4,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  statusPillText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
+  statusDot: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  statsRow: { flexDirection: 'row', gap: spacing.md },
+  statCard: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderRadius: radii.control,
+    borderWidth: 1.2,
+    borderColor: colors.accentDark,
+    paddingVertical: spacing.lg,
+    alignItems: 'center',
+    gap: 4,
+  },
+  statValue: { fontSize: 20, fontWeight: '700', color: colors.textPrimary },
+  statLabel: { ...typography.meta, color: colors.textSecondary },
+  verifyBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    backgroundColor: colors.accentSoft,
+    borderRadius: radii.control,
+    borderWidth: 1,
+    borderColor: colors.accentBorder,
+    padding: spacing.md,
+  },
+  verifyIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  verifyTitle: { ...typography.bodyMedium, color: colors.accentDark },
+  verifySub: { ...typography.meta, color: colors.textSecondary },
+  sectionTitle: { ...typography.heading, fontSize: 17, fontWeight: '700', color: colors.textPrimary },
+  requestCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radii.card,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    padding: spacing.lg,
+    gap: spacing.md,
+    ...shadows.card,
+  },
+  requestTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  requestTitle: { ...typography.heading, color: colors.textPrimary },
+  soonBadge: {
+    backgroundColor: colors.accentSoft,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+  },
+  soonBadgeText: { fontSize: 11, fontWeight: '600', color: colors.accentDark },
+  requestSub: { ...typography.meta, color: colors.textSecondary, lineHeight: 19 },
+  requestActions: {
+    flexDirection: 'row',
+    gap: spacing.md,
+    opacity: 0.45,
+  },
+  declineFake: {
+    flex: 1,
+    minHeight: 42,
+    borderRadius: radii.sm,
+    borderWidth: 1.2,
+    borderColor: colors.error,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  declineFakeText: { fontSize: 14, fontWeight: '600', color: colors.error },
+  acceptFake: {
+    flex: 1,
+    minHeight: 42,
+    borderRadius: radii.sm,
+    backgroundColor: colors.accentDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  acceptFakeText: { fontSize: 14, fontWeight: '600', color: colors.textInverse },
+  centeredTab: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.xxl,
+    gap: spacing.md,
+  },
+  emptyIconCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: colors.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyTitle: { ...typography.title, color: colors.textPrimary },
+  emptySub: { ...typography.body, color: colors.textSecondary, textAlign: 'center' },
+  accountTitle: { ...typography.title, color: colors.textPrimary },
+  profileCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    backgroundColor: colors.surface,
+    padding: spacing.lg,
+    borderRadius: radii.card,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  profileName: { ...typography.heading, color: colors.textPrimary },
+  profileMeta: { ...typography.meta, color: colors.textSecondary },
+  bottomNav: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radii.sheet,
+    borderTopRightRadius: radii.sheet,
+    paddingBottom: spacing.md,
+    paddingTop: 0,
+    ...shadows.navBar,
+  },
+  navItem: { alignItems: 'center', gap: 3, minWidth: 72, paddingBottom: 2 },
+  navIndicator: {
+    width: 34,
+    height: 3,
+    borderBottomLeftRadius: 3,
+    borderBottomRightRadius: 3,
+    backgroundColor: 'transparent',
+    marginBottom: spacing.sm,
+  },
+  navIndicatorActive: { backgroundColor: colors.accentDark },
+  navText: { fontSize: 11, fontWeight: '500', color: colors.textSecondary },
+  navTextActive: { color: colors.accentDark, fontWeight: '600' },
 });

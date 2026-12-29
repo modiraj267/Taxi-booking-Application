@@ -1,6 +1,14 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  SafeAreaView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
 import { ErrorState } from '../../components/ErrorState';
@@ -56,34 +64,46 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
+        <CustomHeader onBack={router.canGoBack() ? () => router.back() : undefined} />
         <View style={styles.container}>
-          <CustomHeader title={isRegister ? 'Create Account' : 'Sign In'} onBack={() => router.back()} />
-          <View style={styles.body}>
-            <Text style={styles.title}>{isRegister ? 'Join Taxi Customer' : 'Welcome back'}</Text>
-            <Text style={styles.subtitle}>
-              Enter your mobile number to receive a 6-digit verification code.
-            </Text>
+          <View style={styles.topSection}>
+            <View style={styles.headingWrap}>
+              <Text style={styles.title}>Enter Your Mobile Number</Text>
+              <Text style={styles.subtitle}>
+                {isRegister
+                  ? 'Create your Taxi Customer account with a quick OTP verification.'
+                  : 'Sign in with your mobile number to receive a 6-digit verification code.'}
+              </Text>
+            </View>
+
             {error && <ErrorState message={error} />}
-            <PhoneInput
-              country={country}
-              onSelectCountry={setCountry}
-              value={nationalNumber}
-              onChangeText={(txt) => {
-                setNationalNumber(txt);
-                if (error) setError(null);
-              }}
-            />
+
+            <View style={styles.fieldWrap}>
+              <PhoneInput
+                surface="white"
+                country={country}
+                onSelectCountry={setCountry}
+                value={nationalNumber}
+                onChangeText={(txt) => {
+                  setNationalNumber(txt);
+                  if (error) setError(null);
+                }}
+              />
+              <Text style={styles.terms}>
+                By signing up, you agree to our <Text style={styles.termsLink}>Terms of use</Text>
+              </Text>
+            </View>
+
             <CustomButton label="Continue" onPress={() => void handleContinue()} loading={isLoading} />
-            <Text style={styles.consent}>
-              By continuing, you agree to phone verification in accordance with our Terms & Privacy Policy.
-            </Text>
           </View>
+
           <Pressable
             onPress={() => router.replace(isRegister ? '/(auth)/login' : '/(auth)/register')}
             style={styles.switchLink}
           >
             <Text style={styles.switchText}>
-              {isRegister ? 'Already have an account? Sign In' : 'New here? Create Account'}
+              {isRegister ? 'Already have an account? ' : 'New here? '}
+              <Text style={styles.switchAccent}>{isRegister ? 'Sign In' : 'Create Account'}</Text>
             </Text>
           </Pressable>
         </View>
@@ -95,11 +115,57 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   flex: { flex: 1 },
-  container: { flex: 1, paddingHorizontal: spacing.xl, justifyContent: 'space-between', paddingBottom: spacing.xxl },
-  body: { gap: spacing.lg, marginTop: spacing.xl },
-  title: { ...typography.title, color: colors.textPrimary },
-  subtitle: { ...typography.body, color: colors.textSecondary },
-  consent: { ...typography.caption, color: colors.textMuted, textAlign: 'center', lineHeight: 18 },
-  switchLink: { alignItems: 'center', paddingVertical: spacing.md },
-  switchText: { ...typography.bodyMedium, color: colors.accentDark },
+  container: {
+    flex: 1,
+    paddingHorizontal: spacing.xl,
+    paddingBottom: spacing.xxl,
+    justifyContent: 'space-between',
+  },
+  topSection: {
+    gap: spacing.xxl,
+    marginTop: spacing.xl,
+  },
+  headingWrap: {
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  title: {
+    ...typography.title,
+    fontSize: 20,
+    fontWeight: '600',
+    color: colors.textPrimary,
+    textAlign: 'center',
+  },
+  subtitle: {
+    ...typography.caption,
+    fontSize: 12,
+    lineHeight: 18,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    maxWidth: 280,
+  },
+  fieldWrap: {
+    gap: spacing.sm,
+  },
+  terms: {
+    fontSize: 11,
+    lineHeight: 16,
+    color: colors.textSecondary,
+  },
+  termsLink: {
+    color: colors.accentDark,
+    fontWeight: '600',
+  },
+  switchLink: {
+    alignItems: 'center',
+    paddingVertical: spacing.md,
+  },
+  switchText: {
+    ...typography.meta,
+    color: colors.textSecondary,
+  },
+  switchAccent: {
+    color: colors.accentDark,
+    fontWeight: '600',
+  },
 });
