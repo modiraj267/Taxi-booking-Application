@@ -1,0 +1,247 @@
+TAXI CUSTOMER APP — API REFERENCE
+================================================================
+
+BASE URL (Same Wi-Fi / LAN):
+http://192.168.1.25:3000/api/v1
+
+ANDROID EMULATOR (Same PC):
+http://10.0.2.2:3000/api/v1
+
+SWAGGER DOCS:
+http://192.168.1.25:3000/docs
+
+OPENAPI JSON:
+http://192.168.1.25:3000/openapi.json
+
+COMMON HEADERS (Protected Routes):
+Content-Type: application/json
+Authorization: Bearer <accessToken>
+X-App-Type: CUSTOMER
+
+NOTES:
+- Strict request validation: do NOT send extra unknown fields.
+- In local console dev mode, OTP is printed in the backend terminal (never returned in API response).
+- On /auth/refresh, always replace stored refreshToken with the new rotated token.
+
+================================================================
+1. GET /health/live
+================================================================
+Auth: No
+
+Response 200:
+{
+  "status": "ok",
+  "service": "taxi-backend",
+  "scope": "auth-to-home",
+  "env": "development",
+  "timestamp": "2026-12-29T07:09:10.373Z"
+}
+
+================================================================
+2. GET /health/ready
+================================================================
+Auth: No
+
+Response 200:
+{
+  "status": "ready",
+  "mongodb": "up",
+  "redis": "up",
+  "mongoLatencyMs": 17,
+  "redisLatencyMs": 8,
+  "timestamp": "2026-12-29T07:09:10.373Z"
+}
+
+Response 503 (if MongoDB or Redis is down):
+{
+  "status": "degraded",
+  "mongodb": "up",
+  "redis": "down",
+  "mongoLatencyMs": 16,
+  "timestamp": "2026-12-29T07:09:10.373Z"
+}
+
+================================================================
+3. POST /auth/send-otp
+================================================================
+Auth: No
+
+Payload:
+{
+  "phone": "+919876543210",
+  "appType": "CUSTOMER",
+  "intent": "LOGIN"
+}
+(intent: "LOGIN" or "REGISTER", optional, defaults to "LOGIN")
+
+Response 202:
+{
+  "challengeId": "550e8400-e29b-41d4-a716-446655440000",
+  "appType": "CUSTOMER",
+  "maskedPhone": "+91 ••••••3210",
+  "deliveryMode": "CONSOLE",
+  "expiresAt": "2026-12-29T07:20:00.000Z",
+  "resendAvailableAt": "2026-12-29T07:16:00.000Z",
+  "serverTime": "2026-12-29T07:15:00.000Z"
+}
+
+================================================================
+4. POST /auth/resend-otp
+================================================================
+Auth: No
+
+Payload:
+{
+  "challengeId": "550e8400-e29b-41d4-a716-446655440000",
+  "appType": "CUSTOMER"
+}
+
+Response 202:
+Same shape as /auth/send-otp (returns a NEW challengeId; old OTP is invalidated).
+
+================================================================
+5. POST /auth/verify-otp
+================================================================
+Auth: No
+
+Payload:
+{
+  "challengeId": "550e8400-e29b-41d4-a716-446655440000",
+  "otp": "123456",
+  "appType": "CUSTOMER"
+}
+
+Response 200:
+{
+  "accessToken": "<jwt-access-token>",
+  "refreshToken": "<opaque-refresh-token>",
+  "expiresIn": 900,
+  "user": {
+    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "fullName": null,
+    "maskedPhone": "+91 ••••••3210",
+    "email": null,
+    "isProfileComplete": false,
+    "accountStatus": "ACTIVE",
+    "roles": ["CUSTOMER"],
+    "appType": "CUSTOMER",
+    "createdAt": "2026-12-29T07:15:30.000Z"
+  }
+}
+
+================================================================
+6. POST /auth/refresh
+================================================================
+Auth: No
+
+Payload:
+{
+  "refreshToken": "<opaque-refresh-token>",
+  "appType": "CUSTOMER"
+}
+
+Response 200:
+{
+  "accessToken": "<new-jwt-access-token>",
+  "refreshToken": "<new-opaque-refresh-token>",
+  "expiresIn": 900
+}
+
+================================================================
+7. POST /auth/logout
+================================================================
+Auth: No
+
+Payload:
+{
+  "refreshToken": "<opaque-refresh-token>",
+  "appType": "CUSTOMER"
+}
+
+Response 204:
+(empty body)
+
+================================================================
+8. GET /auth/me
+================================================================
+Auth: Yes (Authorization: Bearer <accessToken>, X-App-Type: CUSTOMER)
+
+Response 200:
+{
+  "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "fullName": "Amit Patel",
+  "maskedPhone": "+91 ••••••3210",
+  "email": "amit@example.com",
+  "isProfileComplete": true,
+  "accountStatus": "ACTIVE",
+  "roles": ["CUSTOMER"],
+  "appType": "CUSTOMER",
+  "createdAt": "2026-12-29T07:15:30.000Z"
+}
+
+================================================================
+9. POST /users/complete-profile
+================================================================
+Auth: Yes (Authorization: Bearer <accessToken>, X-App-Type: CUSTOMER)
+
+Payload:
+{
+  "fullName": "Amit Patel",
+  "email": "amit@example.com"
+}
+(fullName: required, 2-80 chars | email: optional)
+
+Response 200:
+Same shape as GET /auth/me (with "isProfileComplete": true).
+
+================================================================
+10. PATCH /users/me
+================================================================
+Auth: Yes (Authorization: Bearer <accessToken>, X-App-Type: CUSTOMER)
+
+Payload (provide at least 1 field):
+{
+  "fullName": "Amit Kumar Patel",
+  "email": "amit.new@example.com"
+}
+(email: can be null or "" to clear)
+
+Response 200:
+Same shape as GET /auth/me.
+
+================================================================
+ERROR RESPONSE FORMAT (All 4xx / 5xx)
+================================================================
+{
+  "code": "INVALID_OTP",
+  "message": "Incorrect code. 4 attempt(s) remaining.",
+  "statusCode": 400,
+  "retryAfterSeconds": 45,
+  "details": [{ "path": "phone", "message": "Invalid" }],
+  "requestId": "uuid",
+  "timestamp": "2026-12-29T07:15:30.000Z",
+  "path": "/api/v1/auth/verify-otp"
+}
+
+ERROR CODES:
+400 INVALID_PHONE            - Invalid mobile number
+400 INVALID_OTP              - Wrong 6-digit OTP
+400 VALIDATION_ERROR         - Invalid/extra fields in payload
+401 UNAUTHORIZED             - Missing/invalid access token
+401 SESSION_REVOKED          - Session expired or logged out
+401 TOKEN_REUSE_DETECTED     - Old refresh token reused (session revoked)
+401 ACCOUNT_NOT_FOUND        - User record missing
+403 APP_MISMATCH             - Token/challenge used on wrong app
+403 ACCOUNT_RESTRICTED       - Account blocked/suspended
+403 FORBIDDEN                - Not enrolled for CUSTOMER
+404 NOT_FOUND                - Route not found
+409 CONFLICT                 - Duplicate unique value
+410 OTP_EXPIRED              - OTP challenge expired (5 min)
+410 OTP_CONSUMED             - OTP already used or superseded
+429 OTP_COOLDOWN             - Resend requested before 60s
+429 OTP_RATE_LIMITED         - Hourly phone/IP OTP limit exceeded
+429 OTP_LOCKED               - 5 wrong OTP attempts
+429 RATE_LIMITED             - Per-minute rate limit exceeded
+503 OTP_STORE_UNAVAILABLE    - Redis is down on backend
+503 OTP_PROVIDER_UNAVAILABLE - SMS provider not configured
+500 INTERNAL_ERROR           - Unexpected server error

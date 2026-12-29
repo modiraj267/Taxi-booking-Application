@@ -1,0 +1,29 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+build/
+.expo/
+android/
+ios/
+
+# Secrets & local private storage
+.env
+.env.*
+!.env.example
+private/
+otp-inbox/
+*.pem
+*.key
+*.cert
+google-services.json
+GoogleService-Info.plist
+*-firebase-adminsdk-*.json
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
