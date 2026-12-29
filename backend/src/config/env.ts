@@ -119,6 +119,10 @@ export function getAllowedCorsOrigins(env: AppEnv = getEnv()): string[] {
       if (o.includes('localhost')) out.add(o.replace('localhost', '127.0.0.1'));
       if (o.includes('127.0.0.1')) out.add(o.replace('127.0.0.1', 'localhost'));
     }
+    if (isSwaggerEnabled(env)) {
+      out.add(`http://localhost:${env.PORT}`);
+      out.add(`http://127.0.0.1:${env.PORT}`);
+    }
     return [...out];
   }
   return base;

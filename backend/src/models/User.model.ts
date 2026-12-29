@@ -3,7 +3,7 @@ import { ACCOUNT_ROLES, ACCOUNT_STATUSES, type AccountRole, type AccountStatus }
 
 export interface IUser extends Document {
   publicId: string;
-  firebaseUid: string | null;
+  firebaseUid?: string;
   phoneE164: string;
   phoneVerifiedAt: Date | null;
   fullName: string | null;
@@ -19,7 +19,8 @@ const userSchema = new Schema<IUser>(
   {
     publicId: { type: String, required: true, unique: true, index: true },
     // Reserved for optional Firebase Phone Auth migration after user approves billing/provider choice.
-    firebaseUid: { type: String, default: null, sparse: true, unique: true },
+    // Do NOT set default: null — only non-null strings are indexed by the partial unique index below.
+    firebaseUid: { type: String },
     phoneE164: { type: String, required: true, unique: true, index: true },
     phoneVerifiedAt: { type: Date, default: null },
     fullName: { type: String, default: null, maxlength: 80 },
@@ -42,6 +43,10 @@ const userSchema = new Schema<IUser>(
 
 userSchema.index({ createdAt: -1 });
 userSchema.index({ roles: 1, createdAt: -1 });
+userSchema.index(
+  { firebaseUid: 1 },
+  { unique: true, partialFilterExpression: { firebaseUid: { $type: 'string' } } },
+);
 
 export const UserModel: mongoose.Model<IUser> =
   (mongoose.models.User as mongoose.Model<IUser>) || mongoose.model<IUser>('User', userSchema);
