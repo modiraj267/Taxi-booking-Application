@@ -21,12 +21,27 @@ const rawBaseQuery = fetchBaseQuery({
   },
 });
 
+const RESTRICTION_CODES = new Set([
+  'ACCOUNT_BLOCKED',
+  'ACCOUNT_SUSPENDED',
+  'ACCOUNT_DELETED',
+  'ACCOUNT_RESTRICTED',
+]);
+
 const baseQueryWithReauth: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> = async (
   args,
   api,
   extraOptions,
 ) => {
   let result = await rawBaseQuery(args, api, extraOptions);
+  const errData = result.error?.data as { code?: string; message?: string } | undefined;
+
+  if (result.error?.status === 403 && errData?.code && RESTRICTION_CODES.has(errData.code)) {
+    await storageService.clearTokens();
+    api.dispatch(setUnauthenticated({ message: errData.message ?? 'Your account is restricted.' }));
+    return result;
+  }
+
   if (result.error?.status === 401) {
     const refreshToken = await storageService.getRefreshToken();
     if (refreshToken) {
@@ -53,8 +68,18 @@ const baseQueryWithReauth: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQue
         }
         result = await rawBaseQuery(args, api, extraOptions);
       } else {
+        const refErr = refreshRes.error?.data as { code?: string; message?: string } | undefined;
         await storageService.clearTokens();
-        api.dispatch(setUnauthenticated());
+        api.dispatch(
+          setUnauthenticated({
+            message:
+              refErr?.code && RESTRICTION_CODES.has(refErr.code)
+                ? refErr.message ?? 'Your account is restricted.'
+                : refErr?.code === 'SESSION_REVOKED'
+                  ? 'Your session ended. Please sign in again.'
+                  : null,
+          }),
+        );
       }
     }
   }

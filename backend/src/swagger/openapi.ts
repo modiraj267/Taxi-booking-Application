@@ -19,8 +19,14 @@ export function buildOpenApiSpec() {
       { name: 'User Profile' },
       { name: 'Admin Authentication' },
       { name: 'Admin Dashboard' },
+      { name: 'Admin Users & Lifecycle' },
       { name: 'Admin Customers' },
       { name: 'Admin Drivers' },
+      { name: 'Admin Sessions' },
+      { name: 'Admin RBAC' },
+      { name: 'Admin Security & Audit' },
+      { name: 'Admin Reports' },
+      { name: 'Admin System' },
     ],
     components: {
       securitySchemes: {

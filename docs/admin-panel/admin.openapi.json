@@ -1,0 +1,2742 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Taxi Platform API (Auth to Home Scope)",
+    "version": "1.0.0",
+    "description": "Shared Node.js + Express 5 + MongoDB + Redis backend serving the separate Taxi Customer App, Taxi Driver App, and Admin Panel. Covers Authentication, Profile Completion, Health Probes, and Admin Overview only."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3000/api/v1",
+      "description": "Local API Server"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Health"
+    },
+    {
+      "name": "Authentication"
+    },
+    {
+      "name": "User Profile"
+    },
+    {
+      "name": "Admin Authentication"
+    },
+    {
+      "name": "Admin Dashboard"
+    },
+    {
+      "name": "Admin Users & Lifecycle"
+    },
+    {
+      "name": "Admin Customers"
+    },
+    {
+      "name": "Admin Drivers"
+    },
+    {
+      "name": "Admin Sessions"
+    },
+    {
+      "name": "Admin RBAC"
+    },
+    {
+      "name": "Admin Security & Audit"
+    },
+    {
+      "name": "Admin Reports"
+    },
+    {
+      "name": "Admin System"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      },
+      "AdminCookieAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "taxi_admin_sid"
+      }
+    },
+    "schemas": {
+      "ApiError": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "VALIDATION_ERROR"
+          },
+          "message": {
+            "type": "string",
+            "example": "Validation failed"
+          },
+          "statusCode": {
+            "type": "integer",
+            "example": 400
+          },
+          "retryAfterSeconds": {
+            "type": "integer",
+            "nullable": true
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "path": {
+            "type": "string",
+            "example": "/api/v1/auth/send-otp"
+          }
+        }
+      },
+      "AuthUser": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fullName": {
+            "type": "string",
+            "nullable": true,
+            "example": "Aarav Patel"
+          },
+          "maskedPhone": {
+            "type": "string",
+            "example": "+91 ••• ••• 0001"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "example": "aarav@example.com"
+          },
+          "isProfileComplete": {
+            "type": "boolean",
+            "example": true
+          },
+          "accountStatus": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "SUSPENDED",
+              "BLOCKED"
+            ]
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "CUSTOMER",
+                "DRIVER"
+              ]
+            }
+          },
+          "appType": {
+            "type": "string",
+            "enum": [
+              "CUSTOMER",
+              "DRIVER"
+            ]
+          },
+          "driverStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING_VERIFICATION",
+              "VERIFIED",
+              "SUSPENDED"
+            ],
+            "nullable": true
+          },
+          "isDriverVerified": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "city": {
+            "type": "string",
+            "nullable": true,
+            "example": "Ahmedabad"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OtpChallengeResponse": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "appType": {
+            "type": "string",
+            "enum": [
+              "CUSTOMER",
+              "DRIVER"
+            ]
+          },
+          "maskedPhone": {
+            "type": "string",
+            "example": "+91 ••• ••• 0001"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resendAvailableAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "serverTime": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AuthSessionResponse": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string",
+            "example": "<jwt-access-token>"
+          },
+          "refreshToken": {
+            "type": "string",
+            "example": "<opaque-refresh-token>"
+          },
+          "expiresIn": {
+            "type": "integer",
+            "example": 900
+          },
+          "user": {
+            "$ref": "#/components/schemas/AuthUser"
+          }
+        }
+      },
+      "AdminUser": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "SUPER_ADMIN",
+              "ADMIN",
+              "READ_ONLY"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/health/live": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "API process liveness probe",
+        "responses": {
+          "200": {
+            "description": "Server is alive"
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "MongoDB & Redis readiness probe",
+        "responses": {
+          "200": {
+            "description": "MongoDB and Redis connected"
+          },
+          "503": {
+            "description": "One or more dependencies unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/send-otp": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Generate app-bound 6-digit OTP challenge",
+        "description": "Stores keyed HMAC OTP hash in Redis with 5m expiry, 60s resend cooldown, and hourly rate limiting.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "phone",
+                  "appType"
+                ],
+                "properties": {
+                  "phone": {
+                    "type": "string",
+                    "example": "+919999900001"
+                  },
+                  "appType": {
+                    "type": "string",
+                    "enum": [
+                      "CUSTOMER",
+                      "DRIVER"
+                    ]
+                  },
+                  "intent": {
+                    "type": "string",
+                    "enum": [
+                      "LOGIN",
+                      "REGISTER"
+                    ],
+                    "default": "LOGIN"
+                  }
+                }
+              },
+              "examples": {
+                "customer": {
+                  "summary": "Customer App OTP Request",
+                  "value": {
+                    "phone": "+919999900001",
+                    "appType": "CUSTOMER",
+                    "intent": "REGISTER"
+                  }
+                },
+                "driver": {
+                  "summary": "Driver App OTP Request",
+                  "value": {
+                    "phone": "+919999900002",
+                    "appType": "DRIVER",
+                    "intent": "REGISTER"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Challenge issued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtpChallengeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid mobile number format",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Cooldown or rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Redis or dev OTP inbox unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/verify-otp": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Verify app-bound OTP and issue session tokens",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "challengeId",
+                  "otp",
+                  "appType"
+                ],
+                "properties": {
+                  "challengeId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "otp": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$",
+                    "example": "123456"
+                  },
+                  "appType": {
+                    "type": "string",
+                    "enum": [
+                      "CUSTOMER",
+                      "DRIVER"
+                    ]
+                  }
+                }
+              },
+              "examples": {
+                "customer": {
+                  "summary": "Customer App OTP Verify",
+                  "value": {
+                    "challengeId": "00000000-0000-4000-8000-000000000001",
+                    "otp": "123456",
+                    "appType": "CUSTOMER"
+                  }
+                },
+                "driver": {
+                  "summary": "Driver App OTP Verify",
+                  "value": {
+                    "challengeId": "00000000-0000-4000-8000-000000000002",
+                    "otp": "654321",
+                    "appType": "DRIVER"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Authenticated session created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSessionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Incorrect OTP code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-app challenge misuse or restricted account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Expired, consumed, or superseded challenge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many invalid attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/resend-otp": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Supersede existing OTP challenge and issue a new one",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "challengeId",
+                  "appType"
+                ],
+                "properties": {
+                  "challengeId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "appType": {
+                    "type": "string",
+                    "enum": [
+                      "CUSTOMER",
+                      "DRIVER"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Replacement challenge issued"
+          },
+          "403": {
+            "description": "Cross-app challenge mismatch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Challenge expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Cooldown active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Rotate single-use refresh token (app-bound)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "refreshToken",
+                  "appType"
+                ],
+                "properties": {
+                  "refreshToken": {
+                    "type": "string",
+                    "example": "<opaque-refresh-token>"
+                  },
+                  "appType": {
+                    "type": "string",
+                    "enum": [
+                      "CUSTOMER",
+                      "DRIVER"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rotated access & refresh tokens"
+          },
+          "401": {
+            "description": "Invalid, expired, revoked, or replayed refresh token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-app refresh misuse rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Revoke only the current app session",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "refreshToken"
+                ],
+                "properties": {
+                  "refreshToken": {
+                    "type": "string"
+                  },
+                  "appType": {
+                    "type": "string",
+                    "enum": [
+                      "CUSTOMER",
+                      "DRIVER"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Session revoked"
+          }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Return current authenticated user profile for active app",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authenticated user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthUser"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-app session misuse or restricted account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/complete-profile": {
+      "post": {
+        "tags": [
+          "User Profile"
+        ],
+        "summary": "Complete initial customer or basic driver profile",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "fullName"
+                ],
+                "properties": {
+                  "fullName": {
+                    "type": "string",
+                    "example": "Aarav Patel"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "example": "aarav@example.com"
+                  },
+                  "city": {
+                    "type": "string",
+                    "example": "Ahmedabad"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Profile completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthUser"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/me": {
+      "patch": {
+        "tags": [
+          "User Profile"
+        ],
+        "summary": "Update basic profile fields",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fullName": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "city": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Profile updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthUser"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/auth/login": {
+      "post": {
+        "tags": [
+          "Admin Authentication"
+        ],
+        "summary": "Admin login (sets HttpOnly cookies and returns JWT tokens)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email",
+                  "password"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Admin authenticated"
+          },
+          "401": {
+            "description": "Invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many login attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/auth/refresh": {
+      "post": {
+        "tags": [
+          "Admin Authentication"
+        ],
+        "summary": "Refresh admin access token",
+        "responses": {
+          "200": {
+            "description": "Refreshed tokens"
+          },
+          "401": {
+            "description": "Invalid refresh token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/auth/logout": {
+      "post": {
+        "tags": [
+          "Admin Authentication"
+        ],
+        "summary": "Clear admin auth cookies",
+        "responses": {
+          "204": {
+            "description": "Logged out"
+          }
+        }
+      }
+    },
+    "/admin/auth/me": {
+      "get": {
+        "tags": [
+          "Admin Authentication"
+        ],
+        "summary": "Get authenticated admin profile",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Admin profile"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/dashboard": {
+      "get": {
+        "tags": [
+          "Admin Dashboard"
+        ],
+        "summary": "Real MongoDB user, customer, driver metrics and trend",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 14
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Real database overview metrics"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/customers": {
+      "get": {
+        "tags": [
+          "Admin Customers"
+        ],
+        "summary": "Paginated list of customer accounts",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Customer list"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/drivers": {
+      "get": {
+        "tags": [
+          "Admin Drivers"
+        ],
+        "summary": "Paginated list of driver applicant accounts",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Driver list"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/drivers/{id}": {
+      "get": {
+        "tags": [
+          "Admin Drivers"
+        ],
+        "summary": "Driver account detail",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Driver detail"
+          },
+          "404": {
+            "description": "Driver not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Admin Drivers"
+        ],
+        "summary": "Update permitted basic driver profile fields",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Driver updated"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/customers/{id}": {
+      "get": {
+        "tags": [
+          "Admin Customers"
+        ],
+        "summary": "Customer account detail",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Customer detail"
+          },
+          "404": {
+            "description": "Customer not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Admin Customers"
+        ],
+        "summary": "Update permitted customer profile fields",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Customer updated"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/auth/logout-all": {
+      "post": {
+        "tags": [
+          "Admin Authentication"
+        ],
+        "summary": "Revoke all active admin sessions for current administrator",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "All admin sessions revoked"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/auth/reauthenticate": {
+      "post": {
+        "tags": [
+          "Admin Authentication"
+        ],
+        "summary": "Re-verify current admin password for high-risk actions (15m window)",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reauthenticated"
+          },
+          "401": {
+            "description": "Invalid password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/auth/change-password": {
+      "post": {
+        "tags": [
+          "Admin Authentication"
+        ],
+        "summary": "Change current administrator password",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Password updated"
+          },
+          "401": {
+            "description": "Incorrect current password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/users": {
+      "get": {
+        "tags": [
+          "Admin Users & Lifecycle"
+        ],
+        "summary": "Paginated all users directory with role, status, date, and search filters",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User list"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/blocked-users": {
+      "get": {
+        "tags": [
+          "Admin Users & Lifecycle"
+        ],
+        "summary": "Paginated blocked accounts list",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Blocked accounts"
+          }
+        }
+      }
+    },
+    "/admin/suspended-users": {
+      "get": {
+        "tags": [
+          "Admin Users & Lifecycle"
+        ],
+        "summary": "Paginated temporarily suspended accounts list",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Suspended accounts"
+          }
+        }
+      }
+    },
+    "/admin/deleted-users": {
+      "get": {
+        "tags": [
+          "Admin Users & Lifecycle"
+        ],
+        "summary": "Paginated soft-deleted accounts list",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted accounts"
+          }
+        }
+      }
+    },
+    "/admin/users/bulk-action": {
+      "post": {
+        "tags": [
+          "Admin Users & Lifecycle"
+        ],
+        "summary": "Controlled bulk account action (max 50 users; no permanent deletion)",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Partial/full bulk result summary"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/users/{id}": {
+      "get": {
+        "tags": [
+          "Admin Users & Lifecycle"
+        ],
+        "summary": "Full user detail (overview, customer/driver profiles, sessions, auth events, audit logs)",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User details"
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Admin Users & Lifecycle"
+        ],
+        "summary": "Edit permitted user profile fields",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Admin Users & Lifecycle"
+        ],
+        "summary": "Soft-delete user profile or shared identity (requires scope and reason)",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Soft-deleted"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/users/{id}/block": {
+      "post": {
+        "tags": [
+          "Admin Users & Lifecycle"
+        ],
+        "summary": "Block CUSTOMER, DRIVER, or GLOBAL account access and revoke affected sessions",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Blocked"
+          },
+          "409": {
+            "description": "Deleted accounts cannot be blocked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/users/{id}/unblock": {
+      "post": {
+        "tags": [
+          "Admin Users & Lifecycle"
+        ],
+        "summary": "Unblock account restriction (never reactivates deleted accounts)",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Unblocked"
+          },
+          "409": {
+            "description": "Cannot unblock deleted account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/users/{id}/suspend": {
+      "post": {
+        "tags": [
+          "Admin Users & Lifecycle"
+        ],
+        "summary": "Temporarily suspend account with server-enforced expiration timestamp",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Suspended"
+          }
+        }
+      }
+    },
+    "/admin/users/{id}/unsuspend": {
+      "post": {
+        "tags": [
+          "Admin Users & Lifecycle"
+        ],
+        "summary": "Manually lift active suspension",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Unsuspended"
+          }
+        }
+      }
+    },
+    "/admin/users/{id}/restore": {
+      "post": {
+        "tags": [
+          "Admin Users & Lifecycle"
+        ],
+        "summary": "Restore soft-deleted profile or identity (sessions stay revoked)",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Restored"
+          },
+          "409": {
+            "description": "Phone conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/users/{id}/permanent-delete-preview": {
+      "get": {
+        "tags": [
+          "Admin Users & Lifecycle"
+        ],
+        "summary": "Inspect dependencies and typed confirmation string before permanent deletion",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "GLOBAL",
+                "CUSTOMER",
+                "DRIVER"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dependency preview"
+          },
+          "403": {
+            "description": "Super Admin only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/users/{id}/permanent": {
+      "delete": {
+        "tags": [
+          "Admin Users & Lifecycle"
+        ],
+        "summary": "Irreversibly delete account/profile (Super Admin + recent reauth + typed confirmation)",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Permanently deleted"
+          },
+          "403": {
+            "description": "Reauth or Super Admin required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/users/{id}/revoke-sessions": {
+      "post": {
+        "tags": [
+          "Admin Sessions"
+        ],
+        "summary": "Revoke all active mobile sessions for a user within scope",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sessions revoked"
+          }
+        }
+      }
+    },
+    "/admin/sessions": {
+      "get": {
+        "tags": [
+          "Admin Sessions"
+        ],
+        "summary": "List active or revoked Customer, Driver, and Admin sessions",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sessions list"
+          }
+        }
+      }
+    },
+    "/admin/sessions/{id}/revoke": {
+      "post": {
+        "tags": [
+          "Admin Sessions"
+        ],
+        "summary": "Revoke an individual mobile or admin session",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session revoked"
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/admins": {
+      "get": {
+        "tags": [
+          "Admin RBAC"
+        ],
+        "summary": "List administrators",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Admin list"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Admin RBAC"
+        ],
+        "summary": "Create administrator (requires recent reauth)",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/admins/{id}": {
+      "get": {
+        "tags": [
+          "Admin RBAC"
+        ],
+        "summary": "Administrator detail and recent activity",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detail"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Admin RBAC"
+        ],
+        "summary": "Update administrator (requires recent reauth)",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated"
+          }
+        }
+      }
+    },
+    "/admin/admins/{id}/disable": {
+      "post": {
+        "tags": [
+          "Admin RBAC"
+        ],
+        "summary": "Disable administrator (protects last Super Admin)",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Disabled"
+          },
+          "409": {
+            "description": "Last Super Admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/admins/{id}/enable": {
+      "post": {
+        "tags": [
+          "Admin RBAC"
+        ],
+        "summary": "Re-enable administrator",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Enabled"
+          }
+        }
+      }
+    },
+    "/admin/roles": {
+      "get": {
+        "tags": [
+          "Admin RBAC"
+        ],
+        "summary": "List roles and permissions matrix",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Roles list"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Admin RBAC"
+        ],
+        "summary": "Create custom role (requires recent reauth)",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/admin/roles/{id}": {
+      "patch": {
+        "tags": [
+          "Admin RBAC"
+        ],
+        "summary": "Update role permissions (requires recent reauth)",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated"
+          }
+        }
+      }
+    },
+    "/admin/permissions": {
+      "get": {
+        "tags": [
+          "Admin RBAC"
+        ],
+        "summary": "List all granular RBAC permission keys",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Permissions list"
+          }
+        }
+      }
+    },
+    "/admin/audit-logs": {
+      "get": {
+        "tags": [
+          "Admin Security & Audit"
+        ],
+        "summary": "Paginated append-only audit logs",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Audit logs"
+          }
+        }
+      }
+    },
+    "/admin/audit-logs/{id}": {
+      "get": {
+        "tags": [
+          "Admin Security & Audit"
+        ],
+        "summary": "Audit log detail",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Audit entry"
+          }
+        }
+      }
+    },
+    "/admin/authentication-events": {
+      "get": {
+        "tags": [
+          "Admin Security & Audit"
+        ],
+        "summary": "Paginated authentication security telemetry",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Auth events"
+          }
+        }
+      }
+    },
+    "/admin/reports/registrations": {
+      "get": {
+        "tags": [
+          "Admin Reports"
+        ],
+        "summary": "Aggregated registration trends (day/week/month)",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Registration report"
+          }
+        }
+      }
+    },
+    "/admin/reports/accounts": {
+      "get": {
+        "tags": [
+          "Admin Reports"
+        ],
+        "summary": "Account status distribution report",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account status report"
+          }
+        }
+      }
+    },
+    "/admin/reports/export": {
+      "get": {
+        "tags": [
+          "Admin Reports"
+        ],
+        "summary": "Formula-safe CSV export (audit logged)",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV file download"
+          }
+        }
+      }
+    },
+    "/admin/system/health": {
+      "get": {
+        "tags": [
+          "Admin System"
+        ],
+        "summary": "Detailed runtime, MongoDB, Redis, and OTP mode health",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Health status"
+          }
+        }
+      }
+    },
+    "/admin/settings": {
+      "get": {
+        "tags": [
+          "Admin System"
+        ],
+        "summary": "Get editable settings and read-only security policies",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Settings"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Admin System"
+        ],
+        "summary": "Update controlled platform settings",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "AdminCookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated settings"
+          }
+        }
+      }
+    }
+  }
+}

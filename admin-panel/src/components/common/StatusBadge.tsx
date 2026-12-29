@@ -1,44 +1,35 @@
 import Chip from '@mui/material/Chip';
 
-const STATUS_MAP: Record<string, { color: 'default' | 'success' | 'warning' | 'error' | 'info'; label?: string }> = {
-  ACTIVE: { color: 'success' },
-  APPROVED: { color: 'success' },
-  ACCEPTED: { color: 'success' },
-  RESOLVED: { color: 'success' },
-  COMPLETED: { color: 'success' },
-  PENDING: { color: 'warning' },
-  PENDING_VERIFICATION: { color: 'warning', label: 'Pending Verification' },
-  VERIFIED: { color: 'success', label: 'Verified' },
-  UNDER_REVIEW: { color: 'info', label: 'Under Review' },
-  IN_PROGRESS: { color: 'info', label: 'In Progress' },
-  WAITING_FOR_CUSTOMER: { color: 'warning', label: 'Waiting' },
-  RESUBMISSION_REQUIRED: { color: 'warning', label: 'Correction Needed' },
-  CORRECTION_REQUIRED: { color: 'warning', label: 'Correction Needed' },
-  REJECTED: { color: 'error' },
-  SUSPENDED: { color: 'error' },
-  BLOCKED: { color: 'error' },
-  URGENT: { color: 'error' },
-  HIGH: { color: 'warning' },
-  MEDIUM: { color: 'info' },
-  LOW: { color: 'default' },
-  OPEN: { color: 'warning' },
-  CLOSED: { color: 'default' },
-  DRAFT: { color: 'default' },
-  NOT_APPLIED: { color: 'default', label: 'Not Applied' },
-  ONLINE: { color: 'success' },
-  OFFLINE: { color: 'default' },
+const COLORS: Record<string, 'success' | 'warning' | 'error' | 'default' | 'info'> = {
+  ACTIVE: 'success',
+  HEALTHY: 'success',
+  SUCCESS: 'success',
+  VERIFIED: 'success',
+  PENDING_VERIFICATION: 'warning',
+  SUSPENDED: 'warning',
+  DEGRADED: 'warning',
+  BLOCKED: 'error',
+  DELETED: 'error',
+  FAILURE: 'error',
+  UNAVAILABLE: 'error',
+  NOT_CONFIGURED: 'default',
+  REVOKED: 'default',
+  CUSTOMER: 'info',
+  DRIVER: 'warning',
+  ADMIN: 'info',
+  SUPER_ADMIN: 'error',
 };
 
-export function StatusBadge({ value }: { value: string }) {
-  const cfg = STATUS_MAP[value] ?? { color: 'default' as const };
-  const label = cfg.label ?? value.replace(/_/g, ' ');
+export function StatusBadge({ status }: { status: string }) {
+  const key = status.toUpperCase();
+  const label = key.replace(/_/g, ' ');
   return (
     <Chip
       size="small"
-      color={cfg.color}
-      variant="outlined"
       label={label}
-      sx={{ fontWeight: 600, fontSize: '0.72rem', textTransform: 'capitalize' }}
+      color={COLORS[key] ?? 'default'}
+      variant="outlined"
+      sx={{ fontWeight: 600, fontSize: '0.7rem', height: 22 }}
     />
   );
 }

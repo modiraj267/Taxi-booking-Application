@@ -2,11 +2,13 @@ import crypto from 'node:crypto';
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import { getEnv } from '../config/env';
 import type { AppType, AccountRole, AccountStatus, DriverVerificationStatus } from '../constants';
-import { AuditLogModel, CustomerModel, DriverModel, SessionModel, UserModel } from '../models';
+import { CustomerModel, DriverModel, SessionModel, UserModel } from '../models';
 import type { AuthUserDto } from '../types';
 import { generateOpaqueToken, sha256Hex } from '../utils/crypto';
 import { badRequest, forbidden, gone, unauthorized } from '../utils/errors';
 import { maskPhoneNumber } from '../utils/formatters';
+import { recordAudit, recordAuthEvent } from './audit.service';
+import { evaluateEffectiveAccess } from './lifecycle.service';
 import { otpService } from './otp.service';
 import { tokenService } from './token.service';
 
@@ -37,6 +39,7 @@ export async function buildAuthUserDto(userId: string, appType: AppType): Promis
       email: string | null;
       city: string | null;
       isProfileComplete: boolean;
+      accountStatus?: AccountStatus;
       verificationStatus: DriverVerificationStatus;
       isVerified: boolean;
     }>();
@@ -46,7 +49,7 @@ export async function buildAuthUserDto(userId: string, appType: AppType): Promis
       maskedPhone: maskPhoneNumber(user.phoneE164),
       email: drv?.email ?? user.email,
       isProfileComplete: Boolean(drv?.isProfileComplete),
-      accountStatus: user.accountStatus,
+      accountStatus: drv?.accountStatus && drv.accountStatus !== 'ACTIVE' ? drv.accountStatus : user.accountStatus,
       roles: [...user.roles],
       appType: 'DRIVER',
       driverStatus: drv?.verificationStatus ?? 'PENDING_VERIFICATION',
@@ -60,6 +63,7 @@ export async function buildAuthUserDto(userId: string, appType: AppType): Promis
     fullName: string | null;
     email: string | null;
     isProfileComplete: boolean;
+    accountStatus?: AccountStatus;
   }>();
   return {
     id: user.publicId,
@@ -67,7 +71,7 @@ export async function buildAuthUserDto(userId: string, appType: AppType): Promis
     maskedPhone: maskPhoneNumber(user.phoneE164),
     email: cust?.email ?? user.email,
     isProfileComplete: Boolean(cust?.isProfileComplete),
-    accountStatus: user.accountStatus,
+    accountStatus: cust?.accountStatus && cust.accountStatus !== 'ACTIVE' ? cust.accountStatus : user.accountStatus,
     roles: [...user.roles],
     appType: 'CUSTOMER',
     createdAt: user.createdAt.toISOString(),
@@ -77,12 +81,20 @@ export async function buildAuthUserDto(userId: string, appType: AppType): Promis
 export const authService = {
   async sendOtp(input: { phone: string; appType: AppType; intent: 'LOGIN' | 'REGISTER'; clientIp: string }) {
     const phoneE164 = normalizePhone(input.phone);
-    return otpService.issueChallenge({
+    const res = await otpService.issueChallenge({
       phoneE164,
       appType: input.appType,
       intent: input.intent,
       clientIp: input.clientIp,
     });
+    void recordAuthEvent({
+      eventType: 'OTP_REQUESTED',
+      appType: input.appType,
+      maskedPhone: res.maskedPhone,
+      outcome: 'SUCCESS',
+      ipAddress: input.clientIp,
+    });
+    return res;
   },
 
   async resendOtp(input: { challengeId: string; appType: AppType; clientIp: string }) {
@@ -91,26 +103,58 @@ export const authService = {
     if (existing.appType !== input.appType) {
       throw forbidden('APP_MISMATCH', 'This challenge belongs to a different application.');
     }
-    return otpService.issueChallenge({
+    const res = await otpService.issueChallenge({
       phoneE164: existing.phoneE164,
       appType: input.appType,
       intent: existing.intent,
       clientIp: input.clientIp,
     });
+    void recordAuthEvent({
+      eventType: 'OTP_RESENT',
+      appType: input.appType,
+      maskedPhone: res.maskedPhone,
+      outcome: 'SUCCESS',
+      ipAddress: input.clientIp,
+    });
+    return res;
   },
 
   async verifyOtp(input: { challengeId: string; otp: string; appType: AppType; requestId?: string }) {
-    const { phoneE164 } = await otpService.verifyAndConsume(input.challengeId, input.otp, input.appType);
+    let phoneE164: string;
+    try {
+      const res = await otpService.verifyAndConsume(input.challengeId, input.otp, input.appType);
+      phoneE164 = res.phoneE164;
+    } catch (err) {
+      void recordAuthEvent({
+        eventType: 'OTP_VERIFY_FAILED',
+        appType: input.appType,
+        outcome: 'FAILURE',
+        reason: err instanceof Error ? err.message : 'OTP verification failed',
+        requestId: input.requestId,
+      });
+      throw err;
+    }
 
-    // Atomic single-identity upsert per verified mobile number.
-    // Prevents concurrent duplicate-identity races and safely enrolls CUSTOMER/DRIVER role.
     const now = new Date();
     const existingBefore = await UserModel.findOne({ phoneE164 })
       .select('publicId roles accountStatus')
       .lean<{ publicId: string; roles: AccountRole[]; accountStatus: AccountStatus }>();
 
-    if (existingBefore && existingBefore.accountStatus !== 'ACTIVE') {
-      throw forbidden('ACCOUNT_RESTRICTED', 'This account is restricted. Contact support.');
+    // Never reactivate a blocked, suspended, or deleted account via OTP verification!
+    if (existingBefore) {
+      const access = await evaluateEffectiveAccess(existingBefore.publicId, input.appType);
+      if (!access.allowed) {
+        void recordAuthEvent({
+          eventType: 'AUTH_FAILED',
+          appType: input.appType,
+          userId: existingBefore.publicId,
+          maskedPhone: maskPhoneNumber(phoneE164),
+          outcome: 'FAILURE',
+          reason: access.code ?? 'ACCOUNT_RESTRICTED',
+          requestId: input.requestId,
+        });
+        throw forbidden(access.code ?? 'ACCOUNT_RESTRICTED', access.message ?? 'This account is restricted.');
+      }
     }
 
     const isNewEnrollment = !existingBefore || !existingBefore.roles.includes(input.appType);
@@ -118,7 +162,7 @@ export const authService = {
     const user = await UserModel.findOneAndUpdate(
       { phoneE164 },
       {
-        $set: { phoneVerifiedAt: now },
+        $set: { phoneVerifiedAt: now, lastLoginAt: now, lastActivityAt: now },
         $addToSet: { roles: input.appType },
         $setOnInsert: {
           publicId: crypto.randomUUID(),
@@ -129,14 +173,18 @@ export const authService = {
       { upsert: true, new: true },
     );
 
-    if (user.accountStatus !== 'ACTIVE') {
-      throw forbidden('ACCOUNT_RESTRICTED', 'This account is restricted. Contact support.');
-    }
-
     if (input.appType === 'CUSTOMER') {
       await CustomerModel.updateOne(
         { userId: user.publicId },
-        { $setOnInsert: { userId: user.publicId, fullName: user.fullName, email: user.email, isProfileComplete: false } },
+        {
+          $setOnInsert: {
+            userId: user.publicId,
+            fullName: user.fullName,
+            email: user.email,
+            isProfileComplete: false,
+            accountStatus: 'ACTIVE',
+          },
+        },
         { upsert: true },
       );
     } else {
@@ -148,9 +196,10 @@ export const authService = {
             fullName: user.fullName,
             email: user.email,
             isProfileComplete: false,
+            accountStatus: 'ACTIVE',
             verificationStatus: 'PENDING_VERIFICATION',
             isVerified: false,
-            isOperational: false, // Verification happens in a future phase.
+            isOperational: false,
           },
         },
         { upsert: true },
@@ -172,16 +221,33 @@ export const authService = {
       lastActiveAt: now,
     });
 
-    await AuditLogModel.create({
-      publicId: crypto.randomUUID(),
-      actorType: 'USER',
-      actorId: user.publicId,
-      action: isNewEnrollment ? 'USER_ENROLLED' : 'USER_LOGIN',
-      targetType: 'auth_session',
-      targetId: sessionId,
-      appType: input.appType,
-      requestId: input.requestId ?? null,
-    });
+    await Promise.all([
+      recordAudit({
+        actorType: 'USER',
+        actorId: user.publicId,
+        action: isNewEnrollment ? 'USER_ENROLLED' : 'USER_LOGIN',
+        targetType: 'auth_session',
+        targetId: sessionId,
+        appType: input.appType,
+        requestId: input.requestId,
+      }),
+      recordAuthEvent({
+        eventType: 'OTP_VERIFY_SUCCEEDED',
+        appType: input.appType,
+        userId: user.publicId,
+        maskedPhone: maskPhoneNumber(phoneE164),
+        outcome: 'SUCCESS',
+        requestId: input.requestId,
+      }),
+      recordAuthEvent({
+        eventType: 'SESSION_CREATED',
+        appType: input.appType,
+        userId: user.publicId,
+        maskedPhone: maskPhoneNumber(phoneE164),
+        outcome: 'SUCCESS',
+        requestId: input.requestId,
+      }),
+    ]);
 
     const userDto = await buildAuthUserDto(user.publicId, input.appType);
     return {
@@ -215,10 +281,15 @@ export const authService = {
     }
 
     const user = await UserModel.findOne({ publicId: session.userId })
-      .select('accountStatus roles')
-      .lean<{ accountStatus: AccountStatus; roles: AccountRole[] }>();
-    if (!user || user.accountStatus !== 'ACTIVE' || !user.roles.includes(session.appType)) {
+      .select('roles')
+      .lean<{ roles: AccountRole[] }>();
+    if (!user || !user.roles.includes(session.appType)) {
       throw forbidden('ACCOUNT_RESTRICTED', 'Account is restricted or not authorized.');
+    }
+
+    const access = await evaluateEffectiveAccess(session.userId, session.appType);
+    if (!access.allowed) {
+      throw forbidden(access.code ?? 'ACCOUNT_RESTRICTED', access.message ?? 'This account is restricted.');
     }
 
     const nextToken = generateOpaqueToken(32);
@@ -230,6 +301,13 @@ export const authService = {
     session.rotatedAt = new Date();
     session.lastActiveAt = new Date();
     await session.save();
+
+    void recordAuthEvent({
+      eventType: 'SESSION_REFRESHED',
+      appType: session.appType,
+      userId: session.userId,
+      outcome: 'SUCCESS',
+    });
 
     return {
       accessToken: tokenService.signAccessToken(session.userId, session.publicId, session.appType),
@@ -249,15 +327,14 @@ export const authService = {
       { new: true },
     ).lean<{ publicId: string; userId: string; appType: string }>();
     if (revoked) {
-      await AuditLogModel.create({
-        publicId: crypto.randomUUID(),
+      await recordAudit({
         actorType: 'USER',
         actorId: revoked.userId,
         action: 'USER_LOGOUT',
         targetType: 'auth_session',
         targetId: revoked.publicId,
         appType: revoked.appType,
-        requestId: requestId ?? null,
+        requestId,
       });
     }
   },

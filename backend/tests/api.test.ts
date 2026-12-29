@@ -61,7 +61,7 @@ describe('Simplified Express Backend (Auth to Home scope)', () => {
     expect(allSpecPaths.some((p) => p.includes('crm'))).toBe(false);
     expect(allSpecPaths.some((p) => p.includes('driver-applications'))).toBe(false);
     expect(allSpecPaths.some((p) => p.includes('addresses'))).toBe(false);
-    expect(activeRoutes.length).toBe(19);
+    expect(activeRoutes.length).toBeGreaterThanOrEqual(50);
     // Double-check root router builds cleanly
     expect(buildApiRouter()).toBeDefined();
   });
@@ -122,5 +122,30 @@ describe('Simplified Express Backend (Auth to Home scope)', () => {
       process.env.OTP_DELIVERY_MODE = prevMode;
       resetEnvCache();
     }
+  });
+
+  it('Neutralizes spreadsheet formula injection in CSV exports', async () => {
+    const { escapeCsvCell } = await import('../src/services/reports.service');
+    expect(escapeCsvCell('=CMD|"/C calc"!A0')).toBe('"\'=CMD|""/C calc""!A0"');
+    expect(escapeCsvCell('+919876543210')).toBe("'+919876543210");
+    expect(escapeCsvCell('Normal Name')).toBe('Normal Name');
+  });
+
+  it('Enforces account status gate including server-side suspension expiry', async () => {
+    const { checkStatusGate } = await import('../src/services/lifecycle.service');
+    expect(checkStatusGate('Account', 'BLOCKED', null, 'Policy violation').code).toBe('ACCOUNT_BLOCKED');
+    expect(checkStatusGate('Account', 'DELETED', null, 'User removed').code).toBe('ACCOUNT_DELETED');
+    expect(checkStatusGate('Account', 'SUSPENDED', new Date(Date.now() + 60_000), 'Temp').code).toBe('ACCOUNT_SUSPENDED');
+    expect(checkStatusGate('Account', 'SUSPENDED', new Date(Date.now() - 60_000), 'Expired').allowed).toBe(true);
+    expect(checkStatusGate('Account', 'ACTIVE').allowed).toBe(true);
+  });
+
+  it('Enforces deny-by-default RBAC permission checks', async () => {
+    const { hasAllPermissions } = await import('../src/services/rbac.service');
+    const { ROLE_DEFAULT_PERMISSIONS } = await import('../src/constants');
+    expect(hasAllPermissions(ROLE_DEFAULT_PERMISSIONS.VIEWER, ['users.delete'])).toBe(false);
+    expect(hasAllPermissions(ROLE_DEFAULT_PERMISSIONS.ANALYST, ['reports.export'])).toBe(true);
+    expect(hasAllPermissions(ROLE_DEFAULT_PERMISSIONS.ADMIN, ['users.permanent_delete'])).toBe(false);
+    expect(hasAllPermissions(ROLE_DEFAULT_PERMISSIONS.SUPER_ADMIN, ['users.permanent_delete'])).toBe(true);
   });
 });

@@ -1,4 +1,4 @@
-import type { AccountRole, AccountStatus, AdminRole, AppType, DriverVerificationStatus } from '../constants';
+import type { AccountRole, AccountStatus, AdminRole, AppType, DriverVerificationStatus, Permission } from '../constants';
 
 export type ApiErrorCode =
   | 'INVALID_PHONE'
@@ -15,6 +15,12 @@ export type ApiErrorCode =
   | 'ACCOUNT_NOT_FOUND'
   | 'ACCOUNT_ALREADY_EXISTS'
   | 'ACCOUNT_RESTRICTED'
+  | 'ACCOUNT_BLOCKED'
+  | 'ACCOUNT_SUSPENDED'
+  | 'ACCOUNT_DELETED'
+  | 'REAUTH_REQUIRED'
+  | 'CONFIRMATION_MISMATCH'
+  | 'LAST_SUPER_ADMIN'
   | 'INVALID_CREDENTIALS'
   | 'SESSION_REVOKED'
   | 'TOKEN_REUSE_DETECTED'
@@ -47,4 +53,5 @@ export interface AdminUserDto {
   email: string;
   fullName: string;
   role: AdminRole;
+  permissions: Permission[];
 }

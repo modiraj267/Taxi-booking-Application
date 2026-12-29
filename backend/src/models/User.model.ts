@@ -11,6 +11,20 @@ export interface IUser extends Document {
   roles: AccountRole[];
   accountStatus: AccountStatus;
   isProfileComplete: boolean;
+  lastLoginAt: Date | null;
+  lastActivityAt: Date | null;
+  blockReason: string | null;
+  blockedAt: Date | null;
+  blockedBy: string | null;
+  suspendedFrom: Date | null;
+  suspendedUntil: Date | null;
+  suspensionReason: string | null;
+  suspendedBy: string | null;
+  deletedAt: Date | null;
+  deletedBy: string | null;
+  deletionReason: string | null;
+  deletionScope: string | null;
+  internalNote: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -37,12 +51,27 @@ const userSchema = new Schema<IUser>(
       index: true,
     },
     isProfileComplete: { type: Boolean, default: false },
+    lastLoginAt: { type: Date, default: null, index: true },
+    lastActivityAt: { type: Date, default: null },
+    blockReason: { type: String, default: null, maxlength: 500 },
+    blockedAt: { type: Date, default: null },
+    blockedBy: { type: String, default: null },
+    suspendedFrom: { type: Date, default: null },
+    suspendedUntil: { type: Date, default: null },
+    suspensionReason: { type: String, default: null, maxlength: 500 },
+    suspendedBy: { type: String, default: null },
+    deletedAt: { type: Date, default: null, index: true },
+    deletedBy: { type: String, default: null },
+    deletionReason: { type: String, default: null, maxlength: 500 },
+    deletionScope: { type: String, default: null },
+    internalNote: { type: String, default: null, maxlength: 1000 },
   },
   { collection: 'users', timestamps: true, versionKey: false },
 );
 
 userSchema.index({ createdAt: -1 });
 userSchema.index({ roles: 1, createdAt: -1 });
+userSchema.index({ accountStatus: 1, deletedAt: 1, createdAt: -1 });
 userSchema.index(
   { firebaseUid: 1 },
   { unique: true, partialFilterExpression: { firebaseUid: { $type: 'string' } } },

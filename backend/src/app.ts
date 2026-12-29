@@ -40,7 +40,7 @@ export function createApp() {
         return cb(new Error('Origin not allowed by CORS'));
       },
       credentials: true,
-      methods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
+      methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization', 'X-App-Type', 'X-Request-Id'],
     }),
   );

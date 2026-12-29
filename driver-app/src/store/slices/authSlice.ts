@@ -6,6 +6,7 @@ export interface AuthState {
   user: AuthUser | null;
   accessToken: string | null;
   hasSeenOnboarding: boolean;
+  restrictionMessage: string | null;
   pendingChallenge: {
     challengeId: string;
     phone: string;
@@ -21,6 +22,7 @@ const initialState: AuthState = {
   user: null,
   accessToken: null,
   hasSeenOnboarding: false,
+  restrictionMessage: null,
   pendingChallenge: null,
 };
 
@@ -43,15 +45,20 @@ const authSlice = createSlice({
       state.user = action.payload.user;
       state.accessToken = action.payload.accessToken;
       state.pendingChallenge = null;
+      state.restrictionMessage = null;
     },
     updateUser(state, action: PayloadAction<AuthUser>) {
       state.user = action.payload;
     },
-    setUnauthenticated(state) {
+    setUnauthenticated(state, action: PayloadAction<{ message?: string | null } | undefined>) {
       state.status = 'unauthenticated';
       state.user = null;
       state.accessToken = null;
       state.pendingChallenge = null;
+      state.restrictionMessage = action?.payload?.message ?? null;
+    },
+    clearRestrictionMessage(state) {
+      state.restrictionMessage = null;
     },
   },
 });
@@ -63,6 +70,7 @@ export const {
   setAuthenticated,
   updateUser,
   setUnauthenticated,
+  clearRestrictionMessage,
 } = authSlice.actions;
 
 export default authSlice.reducer;

@@ -21,13 +21,14 @@ import {
   type CountryOption,
 } from '../../components/PhoneInput';
 import { useSendOtpMutation } from '../../services/api/authApi';
-import { useAppDispatch } from '../../store';
-import { setPendingChallenge } from '../../store/slices/authSlice';
+import { useAppDispatch, useAppSelector } from '../../store';
+import { clearRestrictionMessage, setPendingChallenge } from '../../store/slices/authSlice';
 import { colors, spacing, typography } from '../../theme';
 
 export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER' }) {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const restrictionMessage = useAppSelector((s) => s.auth.restrictionMessage);
   const [country, setCountry] = useState<CountryOption>(DEFAULT_COUNTRY);
   const [nationalNumber, setNationalNumber] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +38,7 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
 
   const handleContinue = async () => {
     setError(null);
+    dispatch(clearRestrictionMessage());
     const check = validateAndFormatE164(nationalNumber, country);
     if (!check.valid) {
       setError(check.reason);
@@ -81,7 +83,7 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
             </Text>
           </View>
 
-          {error && <ErrorState message={error} />}
+          {(error || restrictionMessage) && <ErrorState message={error ?? restrictionMessage ?? ''} />}
 
           <View style={styles.fieldWrap}>
             <PhoneInput
