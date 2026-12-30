@@ -5,7 +5,7 @@ import { Provider } from 'react-redux';
 import { APP_TYPE, appConfig } from '../src/config/env';
 import { storageService } from '../src/services/storageService';
 import { store, useAppDispatch } from '../src/store';
-import { setAuthenticated, setBootstrapped, setUnauthenticated } from '../src/store/slices/authSlice';
+import { setAuthenticated, setBootstrapped, setPendingChallenge, setUnauthenticated } from '../src/store/slices/authSlice';
 import { ThemeProvider, useAppTheme } from '../src/theme/ThemeContext';
 import type { AuthRefreshResponse, AuthUser } from '../src/types';
 
@@ -87,8 +87,12 @@ function SessionBootstrap() {
         await storageService.clearTokens();
       }
 
+      const savedChallenge = await storageService.getPendingChallenge();
       if (active) {
         dispatch(setUnauthenticated(restrictionMsg ? { message: restrictionMsg } : undefined));
+        if (savedChallenge && !restrictionMsg) {
+          dispatch(setPendingChallenge(savedChallenge));
+        }
         dispatch(setBootstrapped({ hasSeenOnboarding: seen }));
       }
     })();

@@ -37,9 +37,11 @@ export function DriverDashboardScreen() {
   const statusLabel = (user?.driverStatus ?? 'PENDING_VERIFICATION').replace(/_/g, ' ');
 
   const handleLogout = async () => {
+    console.log('[driver-app][Dashboard] Logging out user:', user?.id);
     const rt = await storageService.getRefreshToken();
     if (rt) await logout({ refreshToken: rt }).catch(() => undefined);
     await storageService.clearTokens();
+    await storageService.clearPendingChallenge();
     dispatch(baseApi.util.resetApiState());
     dispatch(setUnauthenticated());
     router.replace('/(auth)/login');
@@ -58,7 +60,7 @@ export function DriverDashboardScreen() {
                 <Text style={styles.greeting} numberOfLines={1}>Hello {firstName}</Text>
                 <Text style={styles.sub} numberOfLines={1}>
                   {user?.city ? `${user.city} · ` : ''}
-                  {user?.maskedPhone}
+                  {user?.email ?? (user?.maskedPhone && user.maskedPhone !== '—' ? user.maskedPhone : '')}
                 </Text>
               </View>
             </View>
@@ -131,9 +133,11 @@ export function DriverDashboardScreen() {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.profileName}>{user?.fullName ?? 'Ride Captain'}</Text>
-              <Text style={styles.profileMeta}>{user?.maskedPhone}</Text>
-              {user?.city ? <Text style={styles.profileMeta}>{user.city}</Text> : null}
               {user?.email ? <Text style={styles.profileMeta}>{user.email}</Text> : null}
+              {user?.maskedPhone && user.maskedPhone !== '—' ? (
+                <Text style={styles.profileMeta}>{user.maskedPhone}</Text>
+              ) : null}
+              {user?.city ? <Text style={styles.profileMeta}>{user.city}</Text> : null}
             </View>
           </View>
 

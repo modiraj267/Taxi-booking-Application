@@ -31,6 +31,27 @@ export async function connectMongo(options?: {
   connected = true;
   supportsTransactionsCached = null;
 
+  // Migrate legacy non-partial unique index on users.phoneE164 if present so email-only drivers can exist.
+  if (env.NODE_ENV !== 'production' && mongoose.connection.db) {
+    try {
+      const usersColl = mongoose.connection.db.collection('users');
+      const indexes = await usersColl.indexes();
+      const legacyPhoneIdx = indexes.find(
+        (idx) => idx.name === 'phoneE164_1' && idx.unique && !idx.partialFilterExpression,
+      );
+      if (legacyPhoneIdx) {
+        await usersColl.dropIndex('phoneE164_1');
+        await usersColl.createIndex(
+          { phoneE164: 1 },
+          { unique: true, partialFilterExpression: { phoneE164: { $type: 'string' } } },
+        );
+        logger.info('Migrated users.phoneE164_1 index to partial unique index');
+      }
+    } catch (err) {
+      logger.warn({ err: sanitizeMongoError(err) }, 'Could not check/migrate users.phoneE164_1 index');
+    }
+  }
+
   mongoose.connection.on('disconnected', () => {
     connected = false;
     logger.warn('MongoDB disconnected');

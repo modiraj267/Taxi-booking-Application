@@ -5,14 +5,17 @@ export const authController = {
   async sendOtp(req: Request, res: Response) {
     const result = await authService.sendOtp({
       phone: req.body.phone,
+      email: req.body.email,
       appType: req.body.appType,
       intent: req.body.intent ?? 'LOGIN',
       clientIp: req.ip ?? '127.0.0.1',
     });
-    console.log('[auth] sendOtp', {
+    console.log('[backend][auth] Step 1 sendOtp ->', {
       appType: result.appType,
+      channel: result.channel,
+      deliveryMode: result.deliveryMode,
       intent: req.body.intent ?? 'LOGIN',
-      maskedPhone: result.maskedPhone,
+      target: result.maskedEmail ?? result.maskedPhone,
       challengeId: result.challengeId,
     });
     res.status(202).json(result);
@@ -24,9 +27,11 @@ export const authController = {
       appType: req.body.appType,
       clientIp: req.ip ?? '127.0.0.1',
     });
-    console.log('[auth] resendOtp', {
+    console.log('[backend][auth] Step 2 resendOtp ->', {
       appType: result.appType,
-      maskedPhone: result.maskedPhone,
+      channel: result.channel,
+      deliveryMode: result.deliveryMode,
+      target: result.maskedEmail ?? result.maskedPhone,
       challengeId: result.challengeId,
     });
     res.status(202).json(result);
@@ -39,10 +44,13 @@ export const authController = {
       appType: req.body.appType,
       requestId: req.requestId,
     });
-    console.log('[auth] verifyOtp', {
+    console.log('[backend][auth] Step 2 verifyOtp ->', {
       appType: req.body.appType,
       challengeId: req.body.challengeId,
       userId: result.user.id,
+      email: result.user.email,
+      maskedPhone: result.user.maskedPhone,
+      isProfileComplete: result.user.isProfileComplete,
       roles: result.user.roles,
     });
     res.status(200).json(result);
@@ -68,9 +76,10 @@ export const authController = {
 
   async me(req: Request, res: Response) {
     const result = await authService.getMe(req.auth!.userId, req.auth!.appType);
-    console.log('[auth] me', {
+    console.log('[backend][auth] me ->', {
       appType: req.auth!.appType,
       userId: req.auth!.userId,
+      isProfileComplete: result.isProfileComplete,
     });
     res.status(200).json(result);
   },

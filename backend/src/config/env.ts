@@ -58,6 +58,13 @@ const envSchema = z.object({
   OTP_INBOX_DIR: z.string().default('./private/otp-inbox'),
   ENABLE_OTP_CONSOLE_LOG: boolFromEnv(false),
 
+  SMTP_HOST: z.string().default('smtp.gmail.com'),
+  SMTP_PORT: intFromEnv(587, 1, 65535),
+  SMTP_SECURE: boolFromEnv(false),
+  SMTP_USER: z.string().default(''),
+  SMTP_PASS: z.string().default(''),
+  SMTP_FROM: z.string().default(''),
+
   ADMIN_ORIGIN: z.string().default('http://localhost:5173'),
   ADMIN_COOKIE_NAME: z.string().default('taxi_admin_sid'),
   ADMIN_CSRF_COOKIE_NAME: z.string().default('taxi_admin_csrf'),

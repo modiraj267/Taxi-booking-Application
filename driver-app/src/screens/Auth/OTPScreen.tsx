@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -18,13 +18,13 @@ import { OTPInput } from '../../components/OTPInput';
 import { useResendOtpMutation, useVerifyOtpMutation } from '../../services/api/authApi';
 import { storageService } from '../../services/storageService';
 import { useAppDispatch, useAppSelector } from '../../store';
-import { setAuthenticated, setPendingChallenge } from '../../store/slices/authSlice';
+import { setAuthenticated, setPendingChallenge, type PendingChallenge } from '../../store/slices/authSlice';
 import { colors, spacing, typography } from '../../theme';
 
 export function OTPScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const pending = useAppSelector((s) => s.auth.pendingChallenge);
+  const { pendingChallenge: pending, status, user, restrictionMessage } = useAppSelector((s) => s.auth);
   const [otp, setOtp] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(60);
@@ -42,13 +42,38 @@ export function OTPScreen() {
     return () => clearInterval(t);
   }, [pending]);
 
+  if (status === 'authenticated' && user) {
+    const target = user.isProfileComplete ? '/(driver)/home' : '/(auth)/complete-profile';
+    console.log('[driver-app][Step 2] Authenticated -> redirecting to', target);
+    return <Redirect href={target} />;
+  }
+
+  if (!pending && restrictionMessage) {
+    console.log('[driver-app][Step 2] Account restricted -> redirecting to /(auth)/login:', restrictionMessage);
+    return <Redirect href="/(auth)/login" />;
+  }
+
   if (!pending) {
+    console.log('[driver-app][Step 2] No pending challenge found -> showing session expired screen');
     return (
       <SafeAreaView style={styles.safe}>
-        <CustomHeader elevated title="Enter OTP" onBack={() => router.replace('/(auth)/login')} />
+        <CustomHeader
+          elevated
+          title="Enter OTP"
+          onBack={() => {
+            void storageService.clearPendingChallenge();
+            router.replace('/(auth)/login');
+          }}
+        />
         <View style={styles.emptyWrap}>
-          <ErrorState message="Your verification session has expired. Please enter your mobile number again." />
-          <CustomButton label="Enter Mobile Number" onPress={() => router.replace('/(auth)/login')} />
+          <ErrorState message="Your verification session has expired. Please enter your email or mobile number again." />
+          <CustomButton
+            label="Back to Login"
+            onPress={() => {
+              void storageService.clearPendingChallenge();
+              router.replace('/(auth)/login');
+            }}
+          />
         </View>
       </SafeAreaView>
     );
@@ -61,15 +86,29 @@ export function OTPScreen() {
       return;
     }
     try {
+      console.log('[driver-app][Step 2] Verifying OTP:', {
+        challengeId: pending.challengeId,
+        channel: pending.channel,
+      });
       const res = await verifyOtp({ challengeId: pending.challengeId, otp }).unwrap();
+      console.log('[driver-app][Step 2] verifyOtp success:', {
+        userId: res.user.id,
+        email: res.user.email,
+        maskedPhone: res.user.maskedPhone,
+        isProfileComplete: res.user.isProfileComplete,
+      });
       await storageService.saveTokens(res.accessToken, res.refreshToken);
+      await storageService.clearPendingChallenge();
       dispatch(setAuthenticated({ user: res.user, accessToken: res.accessToken }));
-      router.replace(res.user.isProfileComplete ? '/(driver)/home' : '/(auth)/complete-profile');
+      const nextRoute = res.user.isProfileComplete ? '/(driver)/home' : '/(auth)/complete-profile';
+      console.log('[driver-app][Step 2] Navigating ->', nextRoute);
+      router.replace(nextRoute);
     } catch (e) {
-      setError(
+      const msg =
         (e as { data?: { message?: string } })?.data?.message ??
-          'Verification failed. Check the code and try again.',
-      );
+        'Verification failed. Check the code and try again.';
+      console.log('[driver-app][Step 2] verifyOtp failed:', msg);
+      setError(msg);
     }
   };
 
@@ -77,18 +116,26 @@ export function OTPScreen() {
     if (secondsLeft > 0 || resending) return;
     setError(null);
     try {
+      console.log('[driver-app][Step 2] Resending OTP:', {
+        challengeId: pending.challengeId,
+        channel: pending.channel,
+      });
       const res = await resendOtp({ challengeId: pending.challengeId }).unwrap();
-      dispatch(
-        setPendingChallenge({
-          ...pending,
-          challengeId: res.challengeId,
-          deliveryMode: res.deliveryMode,
-          resendAvailableAt: res.resendAvailableAt,
-        }),
-      );
+      const updatedChallenge: PendingChallenge = {
+        ...pending,
+        challengeId: res.challengeId,
+        deliveryMode: res.deliveryMode,
+        expiresAt: res.expiresAt,
+        resendAvailableAt: res.resendAvailableAt,
+      };
+      await storageService.savePendingChallenge(updatedChallenge);
+      dispatch(setPendingChallenge(updatedChallenge));
       setOtp('');
+      console.log('[driver-app][Step 2] Resend OTP success:', { challengeId: res.challengeId });
     } catch (e) {
-      setError((e as { data?: { message?: string } })?.data?.message ?? 'Unable to resend code right now.');
+      const msg = (e as { data?: { message?: string } })?.data?.message ?? 'Unable to resend code right now.';
+      console.log('[driver-app][Step 2] Resend OTP failed:', msg);
+      setError(msg);
     }
   };
 
@@ -107,11 +154,13 @@ export function OTPScreen() {
             <Text style={styles.title}>Enter OTP</Text>
             <Text style={styles.subtitle}>
               {pending.deliveryMode === 'CONSOLE'
-                ? 'Local dev OTP printed in backend terminal (no SMS sent).'
-                : 'Enter OTP received on your mobile number'}
+                ? 'OTP printed in backend terminal console.log.'
+                : pending.channel === 'PHONE'
+                  ? 'Enter OTP received on your mobile number'
+                  : 'Enter the 6-digit OTP sent to your email'}
             </Text>
             <View style={styles.phoneRow}>
-              <Text style={styles.phoneText}>{pending.maskedPhone}</Text>
+              <Text style={styles.phoneText}>{pending.maskedTarget}</Text>
               <Pressable onPress={() => router.back()} hitSlop={8}>
                 <Text style={styles.editText}>Edit</Text>
               </Pressable>

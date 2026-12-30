@@ -5,7 +5,12 @@ import { Provider } from 'react-redux';
 import { APP_TYPE, appConfig } from '../src/config/env';
 import { storageService } from '../src/services/storageService';
 import { store, useAppDispatch } from '../src/store';
-import { setAuthenticated, setBootstrapped, setUnauthenticated } from '../src/store/slices/authSlice';
+import {
+  setAuthenticated,
+  setBootstrapped,
+  setPendingChallenge,
+  setUnauthenticated,
+} from '../src/store/slices/authSlice';
 import type { AuthRefreshResponse, AuthUser } from '../src/types';
 
 function SessionBootstrap() {
@@ -25,6 +30,10 @@ function SessionBootstrap() {
           });
           if (meRes.ok) {
             const user = (await meRes.json()) as AuthUser;
+            console.log('[driver-app][Bootstrap] Restored active session:', {
+              userId: user.id,
+              isProfileComplete: user.isProfileComplete,
+            });
             if (active) {
               dispatch(setBootstrapped({ hasSeenOnboarding: seen }));
               dispatch(setAuthenticated({ user, accessToken: access }));
@@ -51,6 +60,10 @@ function SessionBootstrap() {
             });
             if (meRes.ok) {
               const user = (await meRes.json()) as AuthUser;
+              console.log('[driver-app][Bootstrap] Refreshed session:', {
+                userId: user.id,
+                isProfileComplete: user.isProfileComplete,
+              });
               if (active) {
                 dispatch(setBootstrapped({ hasSeenOnboarding: seen }));
                 dispatch(setAuthenticated({ user, accessToken: tokens.accessToken }));
@@ -64,8 +77,18 @@ function SessionBootstrap() {
         await storageService.clearTokens();
       }
 
+      const savedChallenge = await storageService.getPendingChallenge();
       if (active) {
         dispatch(setUnauthenticated());
+        if (savedChallenge) {
+          console.log('[driver-app][Bootstrap] Restored pending OTP challenge:', {
+            channel: savedChallenge.channel,
+            challengeId: savedChallenge.challengeId,
+          });
+          dispatch(setPendingChallenge(savedChallenge));
+        } else {
+          console.log('[driver-app][Bootstrap] No active session -> unauthenticated', { seen });
+        }
         dispatch(setBootstrapped({ hasSeenOnboarding: seen }));
       }
     })();

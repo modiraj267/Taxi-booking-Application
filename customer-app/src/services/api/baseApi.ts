@@ -38,6 +38,7 @@ const baseQueryWithReauth: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQue
 
   if (result.error?.status === 403 && errData?.code && RESTRICTION_CODES.has(errData.code)) {
     await storageService.clearTokens();
+    await storageService.clearPendingChallenge();
     api.dispatch(setUnauthenticated({ message: errData.message ?? 'Your account is restricted.' }));
     return result;
   }

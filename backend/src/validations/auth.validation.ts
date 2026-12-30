@@ -3,11 +3,15 @@ import { APP_TYPES } from '../constants';
 
 export const sendOtpSchema = z
   .object({
-    phone: z.string().min(6).max(24),
+    phone: z.string().min(6).max(24).optional(),
+    email: z.string().trim().email('Enter a valid email address.').max(120).optional(),
     appType: z.enum(APP_TYPES),
     intent: z.enum(['LOGIN', 'REGISTER']).default('LOGIN'),
   })
-  .strict();
+  .strict()
+  .refine((data) => Boolean(data.phone) !== Boolean(data.email), {
+    message: 'Provide either a mobile number or an email address.',
+  });
 
 export const resendOtpSchema = z
   .object({

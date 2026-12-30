@@ -18,8 +18,10 @@ export interface AuthUser {
 export interface OtpChallengeResponse {
   challengeId: string;
   appType: AppType;
+  channel?: 'PHONE' | 'EMAIL';
   maskedPhone: string;
-  deliveryMode?: 'CONSOLE' | 'SMS';
+  maskedEmail?: string;
+  deliveryMode?: 'CONSOLE' | 'SMS' | 'EMAIL';
   expiresAt: string;
   resendAvailableAt: string;
   serverTime: string;

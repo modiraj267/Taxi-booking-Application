@@ -8,9 +8,12 @@ export function AuthGuard({ children }: { children: ReactNode }) {
 
   if (status === 'bootstrapping') return <Loader message="Restoring your session..." />;
   if (status === 'unauthenticated' || !user) {
-    return <Redirect href={hasSeenOnboarding ? '/(auth)/login' : '/(auth)/onboarding'} />;
+    const target = hasSeenOnboarding ? '/(auth)/login' : '/(auth)/onboarding';
+    console.log('[driver-app][AuthGuard] Unauthenticated ->', target);
+    return <Redirect href={target} />;
   }
   if (!user.isProfileComplete) {
+    console.log('[driver-app][AuthGuard] Incomplete profile -> /(auth)/complete-profile');
     return <Redirect href="/(auth)/complete-profile" />;
   }
   return <>{children}</>;

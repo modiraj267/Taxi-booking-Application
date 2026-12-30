@@ -2,13 +2,17 @@ import { APP_TYPE } from '../../config/env';
 import type { AuthSessionResponse, AuthUser, OtpChallengeResponse } from '../../types';
 import { baseApi } from './baseApi';
 
+export type SendOtpPayload =
+  | { email: string; intent: 'LOGIN' | 'REGISTER' }
+  | { phone: string; intent: 'LOGIN' | 'REGISTER' };
+
 export const authApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
-    sendOtp: builder.mutation<OtpChallengeResponse, { phone: string; intent: 'LOGIN' | 'REGISTER' }>({
-      query: ({ phone, intent }) => ({
+    sendOtp: builder.mutation<OtpChallengeResponse, SendOtpPayload>({
+      query: (body) => ({
         url: '/auth/send-otp',
         method: 'POST',
-        body: { phone, appType: APP_TYPE, intent },
+        body: { ...body, appType: APP_TYPE },
       }),
     }),
     resendOtp: builder.mutation<OtpChallengeResponse, { challengeId: string }>({

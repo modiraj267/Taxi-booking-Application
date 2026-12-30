@@ -917,7 +917,7 @@ export const adminService = {
     const userIds = mobileSessions.map((s) => s.userId);
     const adminIds = adminSessions.map((s) => s.adminId);
     const [users, admins] = await Promise.all([
-      UserModel.find({ publicId: { $in: userIds } }).select('publicId fullName phoneE164').lean(),
+      UserModel.find({ publicId: { $in: userIds } }).select('publicId fullName phoneE164 email').lean(),
       AdminModel.find({ publicId: { $in: adminIds } }).select('publicId fullName email').lean(),
     ]);
     const userMap = new Map(users.map((u) => [u.publicId, u]));
@@ -931,7 +931,7 @@ export const adminService = {
           type: 'MOBILE' as const,
           appType: s.appType,
           accountId: s.userId,
-          accountLabel: u ? `${u.fullName ?? 'Unnamed'} (${maskPhoneNumber(u.phoneE164)})` : s.userId,
+          accountLabel: u ? `${u.fullName ?? 'Unnamed'} (${u.phoneE164 ? maskPhoneNumber(u.phoneE164) : (u.email ?? '—')})` : s.userId,
           createdAt: s.createdAt.toISOString(),
           lastActiveAt: s.lastActiveAt.toISOString(),
           expiresAt: s.expiresAt.toISOString(),

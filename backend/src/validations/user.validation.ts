@@ -16,6 +16,13 @@ export const completeProfileSchema = z
       .max(120)
       .optional()
       .or(z.literal('').transform(() => undefined)),
+    phone: z
+      .string()
+      .trim()
+      .min(6)
+      .max(24)
+      .optional()
+      .or(z.literal('').transform(() => undefined)),
     city: z
       .string()
       .transform((s) => s.trim().replace(/\s+/g, ' '))

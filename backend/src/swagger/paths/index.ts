@@ -34,16 +34,17 @@ export const swaggerPaths: Record<string, Record<string, unknown>> = {
     post: {
       tags: ['Authentication'],
       summary: 'Generate app-bound 6-digit OTP challenge',
-      description: 'Stores keyed HMAC OTP hash in Redis with 5m expiry, 60s resend cooldown, and hourly rate limiting.',
+      description: 'Stores keyed HMAC OTP hash in Redis with 5m expiry, 60s resend cooldown, and hourly rate limiting. Driver App accepts email (SMTP); Customer App accepts phone.',
       requestBody: {
         required: true,
         content: {
           'application/json': {
             schema: {
               type: 'object',
-              required: ['phone', 'appType'],
+              required: ['appType'],
               properties: {
                 phone: { type: 'string', example: '+919999900001' },
+                email: { type: 'string', format: 'email', example: 'driver@example.com' },
                 appType: { type: 'string', enum: ['CUSTOMER', 'DRIVER'] },
                 intent: { type: 'string', enum: ['LOGIN', 'REGISTER'], default: 'LOGIN' },
               },
@@ -54,8 +55,8 @@ export const swaggerPaths: Record<string, Record<string, unknown>> = {
                 value: { phone: '+919999900001', appType: 'CUSTOMER', intent: 'REGISTER' },
               },
               driver: {
-                summary: 'Driver App OTP Request',
-                value: { phone: '+919999900002', appType: 'DRIVER', intent: 'REGISTER' },
+                summary: 'Driver App Email OTP Request',
+                value: { email: 'driver@example.com', appType: 'DRIVER', intent: 'LOGIN' },
               },
             },
           },
@@ -210,6 +211,7 @@ export const swaggerPaths: Record<string, Record<string, unknown>> = {
               properties: {
                 fullName: { type: 'string', example: 'Aarav Patel' },
                 email: { type: 'string', format: 'email', example: 'aarav@example.com' },
+                phone: { type: 'string', example: '+919999900002' },
                 city: { type: 'string', example: 'Ahmedabad' },
               },
             },

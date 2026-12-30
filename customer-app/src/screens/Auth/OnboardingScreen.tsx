@@ -19,7 +19,7 @@ const SLIDES = [
     icon: 'phone-portrait' as const,
     accentIcon: 'shield-checkmark' as const,
     title: 'Quick & Secure Login',
-    body: 'Verify with your mobile number using fast 6-digit OTP authentication.',
+    body: 'Verify with your email or mobile number using fast 6-digit OTP authentication.',
   },
   {
     icon: 'time' as const,
@@ -94,7 +94,7 @@ export function OnboardingScreen() {
           {isLast ? (
             <Pressable onPress={() => void finish('/(auth)/register')} style={styles.altLink}>
               <Text style={styles.altText}>
-                New here? <Text style={styles.altAccent}>Create Account</Text>
+                New here? <Text style={styles.altAccent}>Register</Text>
               </Text>
             </Pressable>
           ) : (

@@ -148,4 +148,39 @@ describe('Simplified Express Backend (Auth to Home scope)', () => {
     expect(hasAllPermissions(ROLE_DEFAULT_PERMISSIONS.ADMIN, ['users.permanent_delete'])).toBe(false);
     expect(hasAllPermissions(ROLE_DEFAULT_PERMISSIONS.SUPER_ADMIN, ['users.permanent_delete'])).toBe(true);
   });
+
+  it('Validates email OTP requests on /api/v1/auth/send-otp for both Driver and Customer', async () => {
+    const invalidEmail = await request(app).post('/api/v1/auth/send-otp').send({
+      email: 'not-an-email',
+      appType: 'DRIVER',
+      intent: 'LOGIN',
+    });
+    expect(invalidEmail.status).toBe(400);
+    expect(invalidEmail.body.code).toBe('VALIDATION_ERROR');
+
+    const invalidCustomerEmail = await request(app).post('/api/v1/auth/send-otp').send({
+      email: 'not-an-email',
+      appType: 'CUSTOMER',
+      intent: 'LOGIN',
+    });
+    expect(invalidCustomerEmail.status).toBe(400);
+    expect(invalidCustomerEmail.body.code).toBe('VALIDATION_ERROR');
+
+    const bothProvided = await request(app).post('/api/v1/auth/send-otp').send({
+      phone: '+919999900001',
+      email: 'customer@example.com',
+      appType: 'CUSTOMER',
+      intent: 'LOGIN',
+    });
+    expect(bothProvided.status).toBe(400);
+    expect(bothProvided.body.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('Masks email addresses and handles null phone numbers safely', async () => {
+    const { maskEmailAddress, maskPhoneNumber } = await import('../src/utils/formatters');
+    expect(maskEmailAddress('arpit@gmail.com')).toBe('ar***@gmail.com');
+    expect(maskEmailAddress('a@b.com')).toBe('a***@b.com');
+    expect(maskPhoneNumber(null)).toBe('—');
+    expect(maskPhoneNumber(undefined)).toBe('—');
+  });
 });

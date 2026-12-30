@@ -33,7 +33,10 @@ export const swaggerSchemas = {
     properties: {
       challengeId: { type: 'string', format: 'uuid' },
       appType: { type: 'string', enum: ['CUSTOMER', 'DRIVER'] },
+      channel: { type: 'string', enum: ['PHONE', 'EMAIL'] },
       maskedPhone: { type: 'string', example: '+91 ••• ••• 0001' },
+      maskedEmail: { type: 'string', example: 'dr***@example.com', nullable: true },
+      deliveryMode: { type: 'string', enum: ['CONSOLE', 'SMS', 'EMAIL'] },
       expiresAt: { type: 'string', format: 'date-time' },
       resendAvailableAt: { type: 'string', format: 'date-time' },
       serverTime: { type: 'string', format: 'date-time' },

@@ -1,19 +1,53 @@
+import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import type { AppType } from '../constants';
 import { CustomerModel, DriverModel, UserModel } from '../models';
-import { notFound } from '../utils/errors';
+import { badRequest, conflict, notFound } from '../utils/errors';
 import { buildAuthUserDto } from './auth.service';
 
 export const userService = {
   async completeProfile(
     userId: string,
     appType: AppType,
-    input: { fullName: string; email?: string; city?: string },
+    input: { fullName: string; email?: string; phone?: string; city?: string },
   ) {
     const user = await UserModel.findOne({ publicId: userId });
     if (!user) throw notFound('ACCOUNT_NOT_FOUND', 'User not found.');
 
     user.fullName = input.fullName;
-    if (input.email !== undefined) user.email = input.email;
+
+    let normalizedEmail: string | undefined;
+    if (input.email !== undefined) {
+      normalizedEmail = input.email.trim().toLowerCase();
+      const emailOwner = await UserModel.findOne({
+        email: normalizedEmail,
+        publicId: { $ne: userId },
+      })
+        .select('publicId')
+        .lean();
+      if (emailOwner) {
+        throw conflict('CONFLICT', 'This email address is already linked to another account.');
+      }
+      user.email = normalizedEmail;
+    }
+
+    if (input.phone !== undefined) {
+      const parsed = parsePhoneNumberFromString(input.phone.trim());
+      if (!parsed || !parsed.isValid()) {
+        throw badRequest('INVALID_PHONE', 'Enter a valid mobile number including country code.');
+      }
+      const phoneE164 = parsed.format('E.164');
+      const phoneOwner = await UserModel.findOne({
+        phoneE164,
+        publicId: { $ne: userId },
+      })
+        .select('publicId')
+        .lean();
+      if (phoneOwner) {
+        throw conflict('CONFLICT', 'This mobile number is already linked to another account.');
+      }
+      user.phoneE164 = phoneE164;
+    }
+
     user.isProfileComplete = true;
     await user.save();
 
@@ -23,7 +57,7 @@ export const userService = {
         {
           $set: {
             fullName: input.fullName,
-            ...(input.email !== undefined ? { email: input.email } : {}),
+            ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
             ...(input.city !== undefined ? { city: input.city } : {}),
             isProfileComplete: true,
           },
@@ -41,7 +75,7 @@ export const userService = {
         {
           $set: {
             fullName: input.fullName,
-            ...(input.email !== undefined ? { email: input.email } : {}),
+            ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
             isProfileComplete: true,
           },
         },

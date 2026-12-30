@@ -6,10 +6,10 @@ import { CustomerModel, DriverModel, SessionModel, UserModel } from '../models';
 import type { AuthUserDto } from '../types';
 import { generateOpaqueToken, sha256Hex } from '../utils/crypto';
 import { badRequest, forbidden, gone, unauthorized } from '../utils/errors';
-import { maskPhoneNumber } from '../utils/formatters';
+import { maskEmailAddress, maskPhoneNumber } from '../utils/formatters';
 import { recordAudit, recordAuthEvent } from './audit.service';
 import { evaluateEffectiveAccess } from './lifecycle.service';
-import { otpService } from './otp.service';
+import { otpService, type OtpChannel } from './otp.service';
 import { tokenService } from './token.service';
 
 function normalizePhone(raw: string): string {
@@ -20,10 +20,18 @@ function normalizePhone(raw: string): string {
   return parsed.format('E.164');
 }
 
+function normalizeEmail(raw: string): string {
+  const email = raw.trim().toLowerCase();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw badRequest('VALIDATION_ERROR', 'Enter a valid email address.');
+  }
+  return email;
+}
+
 export async function buildAuthUserDto(userId: string, appType: AppType): Promise<AuthUserDto> {
   const user = await UserModel.findOne({ publicId: userId }).lean<{
     publicId: string;
-    phoneE164: string;
+    phoneE164?: string | null;
     fullName: string | null;
     email: string | null;
     roles: AccountRole[];
@@ -79,10 +87,27 @@ export async function buildAuthUserDto(userId: string, appType: AppType): Promis
 }
 
 export const authService = {
-  async sendOtp(input: { phone: string; appType: AppType; intent: 'LOGIN' | 'REGISTER'; clientIp: string }) {
-    const phoneE164 = normalizePhone(input.phone);
+  async sendOtp(input: {
+    phone?: string;
+    email?: string;
+    appType: AppType;
+    intent: 'LOGIN' | 'REGISTER';
+    clientIp: string;
+  }) {
+    let channel: OtpChannel;
+    let identifier: string;
+
+    if (input.email) {
+      channel = 'EMAIL';
+      identifier = normalizeEmail(input.email);
+    } else {
+      channel = 'PHONE';
+      identifier = normalizePhone(input.phone ?? '');
+    }
+
     const res = await otpService.issueChallenge({
-      phoneE164,
+      channel,
+      identifier,
       appType: input.appType,
       intent: input.intent,
       clientIp: input.clientIp,
@@ -90,7 +115,7 @@ export const authService = {
     void recordAuthEvent({
       eventType: 'OTP_REQUESTED',
       appType: input.appType,
-      maskedPhone: res.maskedPhone,
+      maskedPhone: res.maskedEmail ?? res.maskedPhone,
       outcome: 'SUCCESS',
       ipAddress: input.clientIp,
     });
@@ -99,12 +124,13 @@ export const authService = {
 
   async resendOtp(input: { challengeId: string; appType: AppType; clientIp: string }) {
     const existing = await otpService.getChallenge(input.challengeId);
-    if (!existing) throw gone('OTP_EXPIRED', 'Challenge expired. Enter your phone number again.');
+    if (!existing) throw gone('OTP_EXPIRED', 'Challenge expired. Enter your login details again.');
     if (existing.appType !== input.appType) {
       throw forbidden('APP_MISMATCH', 'This challenge belongs to a different application.');
     }
     const res = await otpService.issueChallenge({
-      phoneE164: existing.phoneE164,
+      channel: existing.channel,
+      identifier: existing.identifier,
       appType: input.appType,
       intent: existing.intent,
       clientIp: input.clientIp,
@@ -112,7 +138,7 @@ export const authService = {
     void recordAuthEvent({
       eventType: 'OTP_RESENT',
       appType: input.appType,
-      maskedPhone: res.maskedPhone,
+      maskedPhone: res.maskedEmail ?? res.maskedPhone,
       outcome: 'SUCCESS',
       ipAddress: input.clientIp,
     });
@@ -120,10 +146,12 @@ export const authService = {
   },
 
   async verifyOtp(input: { challengeId: string; otp: string; appType: AppType; requestId?: string }) {
-    let phoneE164: string;
+    let channel: OtpChannel;
+    let identifier: string;
     try {
       const res = await otpService.verifyAndConsume(input.challengeId, input.otp, input.appType);
-      phoneE164 = res.phoneE164;
+      channel = res.channel;
+      identifier = res.identifier;
     } catch (err) {
       void recordAuthEvent({
         eventType: 'OTP_VERIFY_FAILED',
@@ -136,7 +164,10 @@ export const authService = {
     }
 
     const now = new Date();
-    const existingBefore = await UserModel.findOne({ phoneE164 })
+    const maskedTarget = channel === 'EMAIL' ? maskEmailAddress(identifier) : maskPhoneNumber(identifier);
+    const lookupFilter = channel === 'EMAIL' ? { email: identifier } : { phoneE164: identifier };
+
+    const existingBefore = await UserModel.findOne(lookupFilter)
       .select('publicId roles accountStatus')
       .lean<{ publicId: string; roles: AccountRole[]; accountStatus: AccountStatus }>();
 
@@ -148,7 +179,7 @@ export const authService = {
           eventType: 'AUTH_FAILED',
           appType: input.appType,
           userId: existingBefore.publicId,
-          maskedPhone: maskPhoneNumber(phoneE164),
+          maskedPhone: maskedTarget,
           outcome: 'FAILURE',
           reason: access.code ?? 'ACCOUNT_RESTRICTED',
           requestId: input.requestId,
@@ -159,10 +190,15 @@ export const authService = {
 
     const isNewEnrollment = !existingBefore || !existingBefore.roles.includes(input.appType);
 
+    const updateSet: Record<string, unknown> =
+      channel === 'EMAIL'
+        ? { email: identifier, lastLoginAt: now, lastActivityAt: now }
+        : { phoneVerifiedAt: now, lastLoginAt: now, lastActivityAt: now };
+
     const user = await UserModel.findOneAndUpdate(
-      { phoneE164 },
+      lookupFilter,
       {
-        $set: { phoneVerifiedAt: now, lastLoginAt: now, lastActivityAt: now },
+        $set: updateSet,
         $addToSet: { roles: input.appType },
         $setOnInsert: {
           publicId: crypto.randomUUID(),
@@ -177,10 +213,11 @@ export const authService = {
       await CustomerModel.updateOne(
         { userId: user.publicId },
         {
+          ...(channel === 'EMAIL' ? { $set: { email: identifier } } : {}),
           $setOnInsert: {
             userId: user.publicId,
             fullName: user.fullName,
-            email: user.email,
+            ...(channel === 'PHONE' ? { email: user.email } : {}),
             isProfileComplete: false,
             accountStatus: 'ACTIVE',
           },
@@ -191,10 +228,11 @@ export const authService = {
       await DriverModel.updateOne(
         { userId: user.publicId },
         {
+          ...(channel === 'EMAIL' ? { $set: { email: identifier } } : {}),
           $setOnInsert: {
             userId: user.publicId,
             fullName: user.fullName,
-            email: user.email,
+            ...(channel === 'PHONE' ? { email: user.email } : {}),
             isProfileComplete: false,
             accountStatus: 'ACTIVE',
             verificationStatus: 'PENDING_VERIFICATION',
@@ -235,7 +273,7 @@ export const authService = {
         eventType: 'OTP_VERIFY_SUCCEEDED',
         appType: input.appType,
         userId: user.publicId,
-        maskedPhone: maskPhoneNumber(phoneE164),
+        maskedPhone: maskedTarget,
         outcome: 'SUCCESS',
         requestId: input.requestId,
       }),
@@ -243,7 +281,7 @@ export const authService = {
         eventType: 'SESSION_CREATED',
         appType: input.appType,
         userId: user.publicId,
-        maskedPhone: maskPhoneNumber(phoneE164),
+        maskedPhone: maskedTarget,
         outcome: 'SUCCESS',
         requestId: input.requestId,
       }),

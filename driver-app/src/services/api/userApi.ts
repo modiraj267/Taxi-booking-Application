@@ -3,7 +3,10 @@ import { baseApi } from './baseApi';
 
 export const userApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
-    completeProfile: builder.mutation<AuthUser, { fullName: string; email?: string; city?: string }>({
+    completeProfile: builder.mutation<
+      AuthUser,
+      { fullName: string; email?: string; phone?: string; city?: string }
+    >({
       query: (body) => ({
         url: '/users/complete-profile',
         method: 'POST',

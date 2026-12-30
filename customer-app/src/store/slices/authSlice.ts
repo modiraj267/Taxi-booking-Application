@@ -1,20 +1,25 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { AuthUser } from '../../types';
 
+export interface PendingChallenge {
+  challengeId: string;
+  channel: 'EMAIL' | 'PHONE';
+  target: string;
+  maskedTarget: string;
+  deliveryMode?: 'CONSOLE' | 'SMS' | 'EMAIL';
+  expiresAt?: string;
+  resendAvailableAt: string;
+  intent: 'LOGIN' | 'REGISTER';
+}
+
 export interface AuthState {
   status: 'bootstrapping' | 'unauthenticated' | 'authenticated';
   user: AuthUser | null;
   accessToken: string | null;
   hasSeenOnboarding: boolean;
   restrictionMessage: string | null;
-  pendingChallenge: {
-    challengeId: string;
-    phone: string;
-    maskedPhone: string;
-    deliveryMode?: 'CONSOLE' | 'SMS';
-    resendAvailableAt: string;
-    intent: 'LOGIN' | 'REGISTER';
-  } | null;
+  loginChannel: 'EMAIL' | 'PHONE' | null;
+  pendingChallenge: PendingChallenge | null;
 }
 
 const initialState: AuthState = {
@@ -23,6 +28,7 @@ const initialState: AuthState = {
   accessToken: null,
   hasSeenOnboarding: false,
   restrictionMessage: null,
+  loginChannel: null,
   pendingChallenge: null,
 };
 
@@ -39,6 +45,9 @@ const authSlice = createSlice({
     },
     setPendingChallenge(state, action: PayloadAction<AuthState['pendingChallenge']>) {
       state.pendingChallenge = action.payload;
+      if (action.payload) {
+        state.loginChannel = action.payload.channel;
+      }
     },
     setAuthenticated(state, action: PayloadAction<{ user: AuthUser; accessToken: string }>) {
       state.status = 'authenticated';
@@ -54,6 +63,7 @@ const authSlice = createSlice({
       state.status = 'unauthenticated';
       state.user = null;
       state.accessToken = null;
+      state.loginChannel = null;
       state.pendingChallenge = null;
       state.restrictionMessage = action?.payload?.message ?? null;
     },

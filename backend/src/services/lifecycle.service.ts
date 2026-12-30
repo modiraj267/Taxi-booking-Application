@@ -170,18 +170,26 @@ async function assertUserExists(userId: string) {
   return user;
 }
 
-async function clearRedisOtpKeysForPhone(phoneE164: string, scope: ActionScope): Promise<void> {
+async function clearRedisOtpKeysForUser(
+  phoneE164: string | null | undefined,
+  email: string | null | undefined,
+  scope: ActionScope,
+): Promise<void> {
   try {
     const env = getEnv();
     if (!env.OTP_HMAC_SECRET) return;
     const redis = await getConnectedRedis();
-    const phoneHash = hmacSha256Hex(env.OTP_HMAC_SECRET, `phone:${phoneE164}`);
     const p = `${getRedisPrefix()}otp:`;
     const apps: AppType[] = scope === 'GLOBAL' ? ['CUSTOMER', 'DRIVER'] : [scope];
+    const hashes: string[] = [];
+    if (phoneE164) hashes.push(hmacSha256Hex(env.OTP_HMAC_SECRET, `phone:${phoneE164}`));
+    if (email) hashes.push(hmacSha256Hex(env.OTP_HMAC_SECRET, `email:${email.trim().toLowerCase()}`));
     const keys: string[] = [];
     for (const app of apps) {
-      keys.push(`${p}active:${app}:${phoneHash}`);
-      keys.push(`${p}cd:${app}:${phoneHash}`);
+      for (const h of hashes) {
+        keys.push(`${p}active:${app}:${h}`);
+        keys.push(`${p}cd:${app}:${h}`);
+      }
     }
     if (keys.length) await redis.del(...keys);
   } catch {
@@ -511,7 +519,7 @@ export const lifecycleService = {
     }
 
     const revokedSessions = await revokeSessionsForScope(input.userId, input.scope, 'ADMIN_SOFT_DELETED');
-    await clearRedisOtpKeysForPhone(user.phoneE164, input.scope);
+    await clearRedisOtpKeysForUser(user.phoneE164, user.email, input.scope);
 
     await Promise.all([
       AccountDeletionRequestModel.create({
@@ -566,14 +574,16 @@ export const lifecycleService = {
     const user = await assertUserExists(input.userId);
 
     // Prevent silent merging if another active user owns the normalized phone (guarded by unique index too)
-    const phoneConflict = await UserModel.findOne({
-      phoneE164: user.phoneE164,
-      publicId: { $ne: input.userId },
-    })
-      .select('publicId')
-      .lean();
-    if (phoneConflict) {
-      throw conflict('CONFLICT', 'Cannot restore: phone number conflicts with another existing user identity.');
+    if (user.phoneE164) {
+      const phoneConflict = await UserModel.findOne({
+        phoneE164: user.phoneE164,
+        publicId: { $ne: input.userId },
+      })
+        .select('publicId')
+        .lean();
+      if (phoneConflict) {
+        throw conflict('CONFLICT', 'Cannot restore: phone number conflicts with another existing user identity.');
+      }
     }
 
     if (input.scope === 'GLOBAL') {
@@ -688,7 +698,7 @@ export const lifecycleService = {
     }
 
     const user = await assertUserExists(input.userId);
-    await clearRedisOtpKeysForPhone(user.phoneE164, input.scope);
+    await clearRedisOtpKeysForUser(user.phoneE164, user.email, input.scope);
 
     let identityDeleted = false;
     if (input.scope === 'GLOBAL') {

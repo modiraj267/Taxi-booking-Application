@@ -19,7 +19,7 @@ const SLIDES = [
     icon: 'shield-checkmark' as const,
     accentIcon: 'person' as const,
     title: 'Quick Captain Setup',
-    body: 'Sign in with your mobile number and complete your basic profile. KYC launches next phase.',
+    body: 'Sign in with your email or mobile number and complete your quick captain profile.',
   },
 ];
 

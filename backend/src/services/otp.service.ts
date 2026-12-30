@@ -6,12 +6,16 @@ import { getConnectedRedis, getRedisPrefix } from '../config/redis';
 import type { AppType } from '../constants';
 import { hmacSha256Hex, timingSafeHexEqual, UUID_PATTERN } from '../utils/crypto';
 import { badRequest, forbidden, gone, serviceUnavailable, tooManyRequests } from '../utils/errors';
-import { maskPhoneNumber } from '../utils/formatters';
+import { maskEmailAddress, maskPhoneNumber } from '../utils/formatters';
+import { emailService } from './email.service';
+
+export type OtpChannel = 'PHONE' | 'EMAIL';
 
 export interface OtpChallenge {
   challengeId: string;
-  phoneE164: string;
-  phoneHash: string;
+  channel: OtpChannel;
+  identifier: string;
+  identifierHash: string;
   otpHash: string;
   appType: AppType;
   intent: 'LOGIN' | 'REGISTER';
@@ -71,17 +75,75 @@ export const otpService = {
     }
   },
 
-  async deliverOtp(msg: { challengeId: string; appType: AppType; maskedPhone: string; otp: string; expiresAt: string }): Promise<'CONSOLE' | 'SMS'> {
+  async deliverOtp(msg: {
+    channel: OtpChannel;
+    challengeId: string;
+    appType: AppType;
+    maskedTarget: string;
+    recipientEmail?: string;
+    otp: string;
+    expiresAt: string;
+  }): Promise<'CONSOLE' | 'SMS' | 'EMAIL'> {
+    const expiresMins = Math.max(1, Math.round(getEnv().OTP_EXPIRY_SECONDS / 60));
+
+    if (msg.channel === 'EMAIL') {
+      await emailService.sendOtpEmail({
+        to: msg.recipientEmail!,
+        otp: msg.otp,
+        appType: msg.appType,
+        expiresMinutes: expiresMins,
+      });
+
+      console.log('[backend][otp] Email OTP sent via SMTP', {
+        appType: msg.appType,
+        challengeId: msg.challengeId,
+        to: msg.maskedTarget,
+      });
+
+      if (isOtpConsoleLogEnabled()) {
+        process.stdout.write(
+          [
+            '',
+            '==================================================',
+            '              OTP VERIFICATION (EMAIL)',
+            '==================================================',
+            `Application  : ${msg.appType}`,
+            `Email        : ${msg.maskedTarget}`,
+            `OTP Code     : ${msg.otp}`,
+            `Expires In   : ${expiresMins} Minutes`,
+            'Delivery Mode: SMTP EMAIL',
+            '==================================================',
+            '',
+          ].join('\n'),
+        );
+      }
+      return 'EMAIL';
+    }
+
     const mode = getEnv().OTP_DELIVERY_MODE;
     if (mode === 'console') {
       if (!isConsoleModeEnabled()) {
         throw serviceUnavailable('OTP_PROVIDER_UNAVAILABLE', 'Console OTP mode is forbidden in production.');
       }
       fs.mkdirSync(getInboxDir(), { recursive: true, mode: 0o700 });
-      fs.writeFileSync(safeInboxPath(msg.challengeId), JSON.stringify(msg), { encoding: 'utf8', mode: 0o600 });
+      fs.writeFileSync(
+        safeInboxPath(msg.challengeId),
+        JSON.stringify({
+          challengeId: msg.challengeId,
+          appType: msg.appType,
+          maskedPhone: msg.maskedTarget,
+          otp: msg.otp,
+          expiresAt: msg.expiresAt,
+        }),
+        { encoding: 'utf8', mode: 0o600 },
+      );
       // Print formatted OTP box ONLY to local dev stdout when BOTH flags are enabled.
       if (isOtpConsoleLogEnabled()) {
-        const expiresMins = Math.max(1, Math.round(getEnv().OTP_EXPIRY_SECONDS / 60));
+        console.log('[auth] Mobile OTP', {
+          appType: msg.appType,
+          maskedPhone: msg.maskedTarget,
+          otp: msg.otp,
+        });
         process.stdout.write(
           [
             '',
@@ -89,7 +151,7 @@ export const otpService = {
             '              OTP VERIFICATION',
             '==================================================',
             `Application  : ${msg.appType}`,
-            `Mobile Number: ${msg.maskedPhone}`,
+            `Mobile Number: ${msg.maskedTarget}`,
             `OTP Code     : ${msg.otp}`,
             `Expires In   : ${expiresMins} Minutes`,
             'Delivery Mode: LOCAL CONSOLE',
@@ -117,23 +179,28 @@ export const otpService = {
   },
 
   async issueChallenge(input: {
-    phoneE164: string;
+    channel: OtpChannel;
+    identifier: string;
     appType: AppType;
     intent: 'LOGIN' | 'REGISTER';
     clientIp: string;
   }) {
     const env = getEnv();
-    if (env.OTP_DELIVERY_MODE === 'disabled') {
-      throw serviceUnavailable('OTP_PROVIDER_UNAVAILABLE', 'No OTP delivery provider is enabled.');
-    }
-    if (env.OTP_DELIVERY_MODE === 'sms') {
-      throw serviceUnavailable(
-        'OTP_PROVIDER_UNAVAILABLE',
-        'SMS gateway credentials are not configured yet. Real SMS delivery is blocked until approved.',
-      );
-    }
-    if (env.OTP_DELIVERY_MODE === 'console' && !isConsoleModeEnabled()) {
-      throw serviceUnavailable('OTP_PROVIDER_UNAVAILABLE', 'Console OTP mode is forbidden in production.');
+    if (input.channel === 'EMAIL') {
+      emailService.assertConfigured();
+    } else {
+      if (env.OTP_DELIVERY_MODE === 'disabled') {
+        throw serviceUnavailable('OTP_PROVIDER_UNAVAILABLE', 'No OTP delivery provider is enabled.');
+      }
+      if (env.OTP_DELIVERY_MODE === 'sms') {
+        throw serviceUnavailable(
+          'OTP_PROVIDER_UNAVAILABLE',
+          'SMS gateway credentials are not configured yet. Real SMS delivery is blocked until approved.',
+        );
+      }
+      if (env.OTP_DELIVERY_MODE === 'console' && !isConsoleModeEnabled()) {
+        throw serviceUnavailable('OTP_PROVIDER_UNAVAILABLE', 'Console OTP mode is forbidden in production.');
+      }
     }
     if (env.OTP_HMAC_SECRET.length < 16) {
       throw serviceUnavailable('SERVICE_UNAVAILABLE', 'OTP signing secret is not configured.');
@@ -144,22 +211,28 @@ export const otpService = {
     const nowMs = Date.now();
     const challengeId = crypto.randomUUID();
     const otp = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
-    const phoneHash = hmacSha256Hex(env.OTP_HMAC_SECRET, `phone:${input.phoneE164}`);
+    const identifierHash = hmacSha256Hex(
+      env.OTP_HMAC_SECRET,
+      `${input.channel.toLowerCase()}:${input.identifier}`,
+    );
     // App-bound HMAC ensures OTP issued for CUSTOMER cannot validate on DRIVER!
-    const otpHash = hmacSha256Hex(env.OTP_HMAC_SECRET, `otp:${input.appType}:${challengeId}:${input.phoneE164}:${otp}`);
+    const otpHash = hmacSha256Hex(
+      env.OTP_HMAC_SECRET,
+      `otp:${input.appType}:${challengeId}:${input.identifier}:${otp}`,
+    );
     const ipHash = hmacSha256Hex(env.OTP_HMAC_SECRET, `ip:${input.clientIp || 'loopback'}`);
 
-    const cdKey = `${p}cd:${input.appType}:${phoneHash}`;
-    const phoneRateKey = `${p}rate:p:${phoneHash}`;
+    const cdKey = `${p}cd:${input.appType}:${identifierHash}`;
+    const targetRateKey = `${p}rate:p:${identifierHash}`;
     const ipRateKey = `${p}rate:ip:${ipHash}`;
-    const activeKey = `${p}active:${input.appType}:${phoneHash}`;
+    const activeKey = `${p}active:${input.appType}:${identifierHash}`;
     const chKey = `${p}ch:${challengeId}`;
 
     const lua = `
       local cdTtl = redis.call('TTL', KEYS[1])
       if cdTtl > 0 then return {'COOLDOWN', cdTtl} end
       local pCount = tonumber(redis.call('GET', KEYS[2]) or '0')
-      if pCount >= tonumber(ARGV[1]) then return {'RATE_PHONE', math.max(1, redis.call('TTL', KEYS[2]))} end
+      if pCount >= tonumber(ARGV[1]) then return {'RATE_TARGET', math.max(1, redis.call('TTL', KEYS[2]))} end
       local ipCount = tonumber(redis.call('GET', KEYS[3]) or '0')
       if ipCount >= tonumber(ARGV[2]) then return {'RATE_IP', math.max(1, redis.call('TTL', KEYS[3]))} end
       redis.call('SET', KEYS[1], '1', 'EX', tonumber(ARGV[3]))
@@ -180,7 +253,7 @@ export const otpService = {
       lua,
       4,
       cdKey,
-      phoneRateKey,
+      targetRateKey,
       ipRateKey,
       activeKey,
       env.OTP_MAX_SENDS_PER_HOUR,
@@ -195,7 +268,7 @@ export const otpService = {
     if (res[0] === 'COOLDOWN') {
       throw tooManyRequests('OTP_COOLDOWN', 'Please wait before requesting another code.', Number(res[1]));
     }
-    if (res[0] === 'RATE_PHONE' || res[0] === 'RATE_IP') {
+    if (res[0] === 'RATE_TARGET' || res[0] === 'RATE_IP') {
       throw tooManyRequests('OTP_RATE_LIMITED', 'Too many OTP requests. Try again later.', Number(res[1]));
     }
 
@@ -203,8 +276,11 @@ export const otpService = {
     const resendAvailableAtMs = nowMs + env.OTP_RESEND_SECONDS * 1000;
     await redis.hset(chKey, {
       challengeId,
-      phoneE164: input.phoneE164,
-      phoneHash,
+      channel: input.channel,
+      identifier: input.identifier,
+      identifierHash,
+      phoneE164: input.channel === 'PHONE' ? input.identifier : '',
+      email: input.channel === 'EMAIL' ? input.identifier : '',
       otpHash,
       appType: input.appType,
       intent: input.intent,
@@ -219,14 +295,26 @@ export const otpService = {
     const oldId = typeof res[1] === 'string' && res[1].length > 0 ? res[1] : null;
     if (oldId) await this.removeDevOtp(oldId);
 
-    const maskedPhone = maskPhoneNumber(input.phoneE164);
+    const maskedPhone = input.channel === 'PHONE' ? maskPhoneNumber(input.identifier) : '';
+    const maskedEmail = input.channel === 'EMAIL' ? maskEmailAddress(input.identifier) : undefined;
+    const maskedTarget = input.channel === 'EMAIL' ? maskedEmail! : maskedPhone;
     const expiresAt = new Date(expiresAtMs).toISOString();
-    const deliveryMode = await this.deliverOtp({ challengeId, appType: input.appType, maskedPhone, otp, expiresAt });
+    const deliveryMode = await this.deliverOtp({
+      channel: input.channel,
+      challengeId,
+      appType: input.appType,
+      maskedTarget,
+      recipientEmail: input.channel === 'EMAIL' ? input.identifier : undefined,
+      otp,
+      expiresAt,
+    });
 
     return {
       challengeId,
       appType: input.appType,
+      channel: input.channel,
       maskedPhone,
+      ...(maskedEmail ? { maskedEmail } : {}),
       deliveryMode,
       expiresAt,
       resendAvailableAt: new Date(resendAvailableAtMs).toISOString(),
@@ -237,11 +325,15 @@ export const otpService = {
   async getChallenge(challengeId: string): Promise<OtpChallenge | null> {
     const redis = await getRedis();
     const row = await redis.hgetall(`${prefix()}ch:${challengeId}`);
-    if (!row || !row.challengeId || !row.phoneE164) return null;
+    if (!row || !row.challengeId) return null;
+    const channel: OtpChannel = row.channel === 'EMAIL' ? 'EMAIL' : 'PHONE';
+    const identifier = row.identifier || (channel === 'EMAIL' ? row.email : row.phoneE164) || '';
+    if (!identifier) return null;
     return {
       challengeId: row.challengeId,
-      phoneE164: row.phoneE164,
-      phoneHash: row.phoneHash ?? '',
+      channel,
+      identifier,
+      identifierHash: row.identifierHash ?? row.phoneHash ?? '',
       otpHash: row.otpHash ?? '',
       appType: row.appType as AppType,
       intent: (row.intent as 'LOGIN' | 'REGISTER') ?? 'LOGIN',
@@ -272,7 +364,10 @@ export const otpService = {
 
     const redis = await getRedis();
     const chKey = `${prefix()}ch:${challengeId}`;
-    const candidateHash = hmacSha256Hex(env.OTP_HMAC_SECRET, `otp:${appType}:${challengeId}:${ch.phoneE164}:${otp}`);
+    const candidateHash = hmacSha256Hex(
+      env.OTP_HMAC_SECRET,
+      `otp:${appType}:${challengeId}:${ch.identifier}:${otp}`,
+    );
 
     if (!timingSafeHexEqual(ch.otpHash, candidateHash)) {
       const attempts = await redis.hincrby(chKey, 'attempts', 1);
@@ -292,10 +387,16 @@ export const otpService = {
     );
     if (consumed !== 1) throw gone('OTP_CONSUMED', 'This verification code has already been used.');
 
-    await redis.del(`${prefix()}active:${appType}:${ch.phoneHash}`).catch(() => undefined);
+    await redis.del(`${prefix()}active:${appType}:${ch.identifierHash}`).catch(() => undefined);
     await this.removeDevOtp(challengeId);
 
-    return { phoneE164: ch.phoneE164, intent: ch.intent };
+    console.log('[backend][otp] OTP verified and consumed', {
+      appType,
+      channel: ch.channel,
+      challengeId,
+    });
+
+    return { channel: ch.channel, identifier: ch.identifier, intent: ch.intent };
   },
 
   async markRefreshTokenConsumed(tokenHash: string, familyId: string, ttlSeconds: number) {
