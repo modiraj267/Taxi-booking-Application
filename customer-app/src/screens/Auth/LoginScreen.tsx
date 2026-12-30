@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   SafeAreaView,
@@ -11,10 +12,12 @@ import {
   Text,
   View,
 } from 'react-native';
+import { AvailabilitySheet } from '../../components/AvailabilitySheet';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
 import { CustomInput } from '../../components/CustomInput';
 import { ErrorState } from '../../components/ErrorState';
+import { LegalContent } from '../../components/LegalContent';
 import {
   DEFAULT_COUNTRY,
   PhoneInput,
@@ -29,7 +32,7 @@ import {
   setPendingChallenge,
   type PendingChallenge,
 } from '../../store/slices/authSlice';
-import { colors, radii, spacing, typography } from '../../theme';
+import { colors, radii, shadows, spacing, typography } from '../../theme';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -42,6 +45,8 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
   const [country, setCountry] = useState<CountryOption>(DEFAULT_COUNTRY);
   const [nationalNumber, setNationalNumber] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [socialNotice, setSocialNotice] = useState<string | null>(null);
+  const [termsOpen, setTermsOpen] = useState(false);
   const [sendOtp, { isLoading }] = useSendOtpMutation();
 
   const isRegister = intent === 'REGISTER';
@@ -62,7 +67,6 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
         return;
       }
       try {
-        console.log('[customer-app][Step 1] Sending Email OTP:', { email: normalizedEmail, intent });
         const res = await sendOtp({ email: normalizedEmail, intent }).unwrap();
         const challenge: PendingChallenge = {
           challengeId: res.challengeId,
@@ -76,17 +80,11 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
         };
         await storageService.savePendingChallenge(challenge);
         dispatch(setPendingChallenge(challenge));
-        console.log('[customer-app][Step 1] Email OTP sent -> /(auth)/otp', {
-          challengeId: res.challengeId,
-          deliveryMode: res.deliveryMode,
-          maskedTarget: challenge.maskedTarget,
-        });
         router.push('/(auth)/otp');
       } catch (e) {
         const msg =
           (e as { data?: { message?: string } })?.data?.message ??
           'Unable to send verification code. Please check your connection and retry.';
-        console.log('[customer-app][Step 1] Email sendOtp failed:', msg);
         setError(msg);
       }
       return;
@@ -98,7 +96,6 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
       return;
     }
     try {
-      console.log('[customer-app][Step 1] Sending Mobile OTP:', { phone: check.e164, intent });
       const res = await sendOtp({ phone: check.e164, intent }).unwrap();
       const challenge: PendingChallenge = {
         challengeId: res.challengeId,
@@ -112,17 +109,11 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
       };
       await storageService.savePendingChallenge(challenge);
       dispatch(setPendingChallenge(challenge));
-      console.log('[customer-app][Step 1] Mobile OTP sent -> /(auth)/otp', {
-        challengeId: res.challengeId,
-        deliveryMode: res.deliveryMode,
-        maskedTarget: challenge.maskedTarget,
-      });
       router.push('/(auth)/otp');
     } catch (e) {
       const msg =
         (e as { data?: { message?: string } })?.data?.message ??
         'Unable to send verification code. Please check your connection and retry.';
-      console.log('[customer-app][Step 1] Mobile sendOtp failed:', msg);
       setError(msg);
     }
   };
@@ -136,7 +127,7 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
             <View style={styles.emblemInner}>
               <Ionicons
                 name={mode === 'EMAIL' ? 'mail-outline' : 'phone-portrait-outline'}
-                size={32}
+                size={30}
                 color={colors.accentDark}
               />
             </View>
@@ -147,7 +138,9 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
               {mode === 'EMAIL' ? 'Enter Your Email ID' : 'Enter Your Mobile Number'}
             </Text>
             <Text style={styles.subtitle}>
-              {isRegister ? 'Register yourself as a Taxi Customer' : 'Sign in to your Taxi Customer account'}
+              {isRegister
+                ? 'Fill your information below or register yourself as a Taxi Customer.'
+                : 'Fill your information below to sign in to your Taxi Customer account.'}
             </Text>
           </View>
 
@@ -186,7 +179,7 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
               />
             ) : (
               <PhoneInput
-                surface="sunken"
+                surface="white"
                 country={country}
                 onSelectCountry={setCountry}
                 value={nationalNumber}
@@ -197,8 +190,37 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
               />
             )}
             <Text style={styles.terms}>
-              By signing up, you agree to our <Text style={styles.termsLink}>Terms of use</Text>
+              By signing up, you agree to our{' '}
+              <Text style={styles.termsLink} onPress={() => setTermsOpen(true)}>
+                Terms of use
+              </Text>
             </Text>
+          </View>
+
+          <View style={styles.dividerRow}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerLabel}>Or sign up with</Text>
+            <View style={styles.dividerLine} />
+          </View>
+
+          <View style={styles.socialRow}>
+            {(
+              [
+                { name: 'Facebook', icon: 'logo-facebook', color: '#1877F2' },
+                { name: 'Google', icon: 'logo-google', color: '#DB4437' },
+                { name: 'Apple', icon: 'logo-apple', color: '#242424' },
+              ] as const
+            ).map((provider) => (
+              <Pressable
+                key={provider.name}
+                onPress={() => setSocialNotice(provider.name)}
+                accessibilityRole="button"
+                accessibilityLabel={`Continue with ${provider.name} (unavailable)`}
+                style={({ pressed }) => [styles.socialBtn, pressed && { opacity: 0.75 }]}
+              >
+                <Ionicons name={provider.icon} size={22} color={provider.color} />
+              </Pressable>
+            ))}
           </View>
 
           <Pressable
@@ -220,6 +242,20 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
           />
         </View>
       </KeyboardAvoidingView>
+
+      <AvailabilitySheet
+        visible={Boolean(socialNotice)}
+        title={`${socialNotice ?? 'Social'} Sign-In Unavailable`}
+        message="Social OAuth is not implemented on the backend yet. Please continue with Email ID or Mobile Number OTP."
+        onClose={() => setSocialNotice(null)}
+      />
+
+      <Modal visible={termsOpen} animationType="slide" onRequestClose={() => setTermsOpen(false)}>
+        <SafeAreaView style={styles.safe}>
+          <CustomHeader title="Terms & Conditions" elevated onBack={() => setTermsOpen(false)} />
+          <LegalContent type="terms" />
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -229,32 +265,30 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   scroll: {
     paddingHorizontal: spacing.xl,
-    paddingTop: spacing.xxl,
+    paddingTop: spacing.xl,
     paddingBottom: spacing.xxl,
-    gap: spacing.xl,
+    gap: spacing.lg,
   },
   emblemOuter: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
+    width: 88,
+    height: 88,
+    borderRadius: 44,
     backgroundColor: colors.accentDark,
     alignItems: 'center',
     justifyContent: 'center',
     alignSelf: 'center',
   },
   emblemInner: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
   headingWrap: { alignItems: 'center', gap: spacing.xs },
   title: {
-    ...typography.title,
-    fontSize: 20,
-    fontWeight: '700',
+    ...typography.screenTitle,
     color: colors.textPrimary,
     textAlign: 'center',
   },
@@ -262,6 +296,7 @@ const styles = StyleSheet.create({
     ...typography.meta,
     color: colors.textSecondary,
     textAlign: 'center',
+    maxWidth: 280,
   },
   toggleRow: {
     flexDirection: 'row',
@@ -292,7 +327,38 @@ const styles = StyleSheet.create({
   fieldWrap: { gap: spacing.sm },
   terms: { fontSize: 11, lineHeight: 16, color: colors.textSecondary },
   termsLink: { color: colors.accentDark, fontWeight: '600' },
-  switchLink: { alignItems: 'center', paddingVertical: spacing.sm },
+  dividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    marginTop: spacing.xs,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: colors.borderStrong,
+  },
+  dividerLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
+  socialRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: spacing.xl,
+  },
+  socialBtn: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadows.card,
+  },
+  switchLink: { alignItems: 'center', paddingVertical: spacing.xs },
   switchText: { ...typography.meta, color: colors.textSecondary },
   switchAccent: { color: colors.accentDark, fontWeight: '600' },
   footer: {

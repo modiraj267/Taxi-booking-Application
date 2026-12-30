@@ -1,20 +1,34 @@
 import { Ionicons } from '@expo/vector-icons';
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, shadows, spacing, typography } from '../theme';
+import { layout, shadows, spacing, typography } from '../theme';
+import { useAppTheme } from '../theme/ThemeContext';
 
 export function CustomHeader({
   title,
   onBack,
+  backIcon = 'arrow-back',
   elevated = false,
   align = 'center',
+  rightAction,
 }: {
   title?: string;
   onBack?: () => void;
+  backIcon?: keyof typeof Ionicons.glyphMap;
   elevated?: boolean;
   align?: 'center' | 'left';
+  rightAction?: ReactNode;
 }) {
+  const { colors } = useAppTheme();
+
   return (
-    <View style={[styles.row, elevated && styles.elevated]}>
+    <View
+      style={[
+        styles.row,
+        { backgroundColor: colors.surface },
+        elevated && [styles.elevated, { borderBottomColor: colors.border }],
+      ]}
+    >
       {onBack ? (
         <Pressable
           onPress={onBack}
@@ -23,21 +37,33 @@ export function CustomHeader({
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
+          <Ionicons name={backIcon} size={22} color={colors.textPrimary} />
         </Pressable>
-      ) : (
-        <View style={align === 'center' ? styles.spacer : null} />
-      )}
+      ) : align === 'center' ? (
+        <View style={styles.spacer} />
+      ) : null}
+
       <Text
         style={[
           styles.title,
-          align === 'left' && { flex: 1, textAlign: 'left', marginLeft: onBack ? spacing.sm : 0 },
+          { color: colors.textPrimary },
+          align === 'left' && {
+            flex: 1,
+            textAlign: 'left',
+            marginLeft: onBack ? spacing.xs : spacing.sm,
+          },
         ]}
         numberOfLines={1}
+        accessibilityRole="header"
       >
         {title ?? ''}
       </Text>
-      {align === 'center' ? <View style={styles.spacer} /> : null}
+
+      {rightAction ? (
+        <View style={styles.rightSlot}>{rightAction}</View>
+      ) : align === 'center' ? (
+        <View style={styles.spacer} />
+      ) : null}
     </View>
   );
 }
@@ -47,13 +73,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    minHeight: 52,
+    minHeight: layout.headerHeight,
     paddingHorizontal: spacing.md,
-    backgroundColor: colors.surface,
   },
   elevated: {
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
     ...shadows.header,
   },
   back: {
@@ -64,5 +88,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   spacer: { width: 40 },
-  title: { ...typography.heading, fontSize: 17, color: colors.textPrimary, textAlign: 'center' },
+  rightSlot: {
+    minWidth: 40,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+  },
+  title: {
+    ...typography.screenTitle,
+    fontSize: 18,
+    textAlign: 'center',
+  },
 });

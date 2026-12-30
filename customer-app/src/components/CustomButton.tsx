@@ -1,5 +1,6 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
-import { colors, radii, shadows, spacing, typography } from '../theme';
+import { layout, radii, shadows, spacing, typography } from '../theme';
+import { useAppTheme } from '../theme/ThemeContext';
 
 export function CustomButton({
   label,
@@ -12,31 +13,42 @@ export function CustomButton({
   onPress: () => void;
   loading?: boolean;
   disabled?: boolean;
-  variant?: 'primary' | 'secondary' | 'danger' | 'dangerOutline' | 'ghost';
+  variant?: 'primary' | 'secondary' | 'outlineAccent' | 'danger' | 'dangerOutline' | 'ghost';
 }) {
+  const { colors } = useAppTheme();
   const isDisabled = disabled || loading;
+
   const bg =
     variant === 'primary'
       ? colors.accentDark
       : variant === 'danger'
         ? colors.error
-        : variant === 'secondary' || variant === 'dangerOutline'
+        : variant === 'secondary' || variant === 'dangerOutline' || variant === 'outlineAccent'
           ? colors.surface
           : 'transparent';
+
   const fg =
     variant === 'primary' || variant === 'danger'
       ? colors.textInverse
       : variant === 'dangerOutline'
         ? colors.error
-        : variant === 'secondary'
-          ? colors.textPrimary
-          : colors.textSecondary;
+        : variant === 'outlineAccent'
+          ? colors.accentDark
+          : variant === 'secondary'
+            ? colors.textPrimary
+            : colors.textSecondary;
+
   const borderColor =
     variant === 'secondary'
       ? colors.borderStrong
-      : variant === 'dangerOutline'
-        ? colors.error
-        : 'transparent';
+      : variant === 'outlineAccent'
+        ? colors.accentDark
+        : variant === 'dangerOutline'
+          ? colors.error
+          : 'transparent';
+
+  const outlined =
+    variant === 'secondary' || variant === 'dangerOutline' || variant === 'outlineAccent';
 
   return (
     <Pressable
@@ -47,8 +59,9 @@ export function CustomButton({
       style={({ pressed }) => [
         styles.btn,
         { backgroundColor: bg, borderColor },
-        (variant === 'secondary' || variant === 'dangerOutline') && styles.outlined,
+        outlined && styles.outlined,
         variant === 'primary' && !isDisabled && shadows.button,
+        pressed && !isDisabled && variant === 'primary' && { backgroundColor: colors.accentPressed },
         isDisabled && styles.disabled,
         pressed && !isDisabled && styles.pressed,
       ]}
@@ -64,14 +77,14 @@ export function CustomButton({
 
 const styles = StyleSheet.create({
   btn: {
-    minHeight: 48,
+    minHeight: layout.buttonHeight,
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.xl,
   },
-  outlined: { borderWidth: 1.2 },
-  text: { ...typography.bodyMedium, fontWeight: '600' },
+  outlined: { borderWidth: 1.4 },
+  text: { ...typography.buttonLabel },
   disabled: { opacity: 0.45 },
-  pressed: { opacity: 0.88, transform: [{ scale: 0.99 }] },
+  pressed: { opacity: 0.92, transform: [{ scale: 0.99 }] },
 });

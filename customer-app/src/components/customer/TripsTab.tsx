@@ -1,33 +1,49 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { radii, spacing, typography } from '../../theme';
 import { useAppTheme } from '../../theme/ThemeContext';
+import { EmptyState } from '../EmptyState';
+import { RideCard, type RideCardData } from '../RideCard';
 
 type TripFilter = 'completed' | 'scheduled' | 'cancelled';
 
-const FILTERS: Array<{ key: TripFilter; label: string }> = [
-  { key: 'completed', label: 'Completed' },
-  { key: 'scheduled', label: 'Scheduled' },
-  { key: 'cancelled', label: 'Cancel' },
+const FILTERS: Array<{ key: TripFilter; label: string; headerTitle: string }> = [
+  { key: 'completed', label: 'Completed', headerTitle: 'Complete Rides' },
+  { key: 'scheduled', label: 'Scheduled', headerTitle: 'Scheduled Rides' },
+  { key: 'cancelled', label: 'Cancel', headerTitle: 'Cancel Rides' },
 ];
+
+// Empty until backend ride history APIs launch (never fabricate rides or fares)
+const RIDES_BY_FILTER: Record<TripFilter, RideCardData[]> = {
+  completed: [],
+  scheduled: [],
+  cancelled: [],
+};
 
 export function TripsTab() {
   const { colors } = useAppTheme();
   const [filter, setFilter] = useState<TripFilter>('completed');
 
+  const activeConfig = FILTERS.find((f) => f.key === filter) ?? FILTERS[0]!;
+  const rides = RIDES_BY_FILTER[filter];
+
   const emptyMessage =
     filter === 'completed'
       ? 'Completed rides will appear here once ride booking launches.'
       : filter === 'scheduled'
-        ? 'Scheduled rides are not available yet in this phase.'
+        ? 'Scheduled rides will appear here once scheduled booking launches.'
         : 'Cancelled rides will appear here once ride booking launches.';
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+      <View
+        style={[
+          styles.header,
+          { backgroundColor: colors.surface, borderBottomColor: colors.border },
+        ]}
+      >
         <Text style={[styles.title, { color: colors.textPrimary }]} accessibilityRole="header">
-          Complete Rides
+          {activeConfig.headerTitle}
         </Text>
       </View>
 
@@ -40,15 +56,12 @@ export function TripsTab() {
               onPress={() => setFilter(f.key)}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
-              style={[
-                styles.segment,
-                active && { backgroundColor: colors.accentDark },
-              ]}
+              style={[styles.segment, active && { backgroundColor: colors.accentDark }]}
             >
               <Text
                 style={[
                   styles.segmentText,
-                  { color: active ? '#FFFFFF' : colors.textSecondary },
+                  { color: active ? '#FFFFFF' : colors.textPrimary },
                   active && styles.segmentTextActive,
                 ]}
               >
@@ -59,25 +72,32 @@ export function TripsTab() {
         })}
       </View>
 
-      <View style={styles.emptyWrap}>
-        <View style={[styles.iconCircle, { backgroundColor: colors.accentSoft }]}>
-          <Ionicons
-            name={filter === 'scheduled' ? 'calendar-outline' : filter === 'cancelled' ? 'close-circle-outline' : 'car-outline'}
-            size={36}
-            color={colors.accent}
-          />
+      {rides.length > 0 ? (
+        <View style={styles.list}>
+          {rides.map((ride) => (
+            <RideCard key={ride.id} ride={ride} />
+          ))}
         </View>
-        <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
-          {filter === 'completed' ? 'No completed rides' : filter === 'scheduled' ? 'No scheduled rides' : 'No cancelled rides'}
-        </Text>
-        <Text style={[styles.emptySub, { color: colors.textSecondary }]}>{emptyMessage}</Text>
-        <View style={[styles.notePill, { backgroundColor: colors.surfaceSunken, borderColor: colors.border }]}>
-          <Ionicons name="information-circle-outline" size={14} color={colors.textSecondary} />
-          <Text style={[styles.noteText, { color: colors.textSecondary }]}>
-            Trip history API is not enabled in this phase.
-          </Text>
-        </View>
-      </View>
+      ) : (
+        <EmptyState
+          icon={
+            filter === 'scheduled'
+              ? 'calendar-outline'
+              : filter === 'cancelled'
+                ? 'close-circle-outline'
+                : 'car-outline'
+          }
+          title={
+            filter === 'completed'
+              ? 'No completed rides'
+              : filter === 'scheduled'
+                ? 'No scheduled rides'
+                : 'No cancelled rides'
+          }
+          message={emptyMessage}
+          note="Trip history API is not enabled in this phase."
+        />
+      )}
     </View>
   );
 }
@@ -90,21 +110,19 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   title: {
-    ...typography.title,
-    fontSize: 20,
-    fontWeight: '700',
+    ...typography.screenTitle,
   },
   segmentWrap: {
     flexDirection: 'row',
     marginHorizontal: spacing.xl,
     marginTop: spacing.lg,
     padding: 4,
-    borderRadius: radii.pill,
+    borderRadius: radii.control,
   },
   segment: {
     flex: 1,
-    minHeight: 38,
-    borderRadius: radii.pill,
+    minHeight: 40,
+    borderRadius: radii.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -115,42 +133,8 @@ const styles = StyleSheet.create({
   segmentTextActive: {
     fontWeight: '600',
   },
-  emptyWrap: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.xxl,
-    gap: spacing.md,
-  },
-  iconCircle: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyTitle: {
-    ...typography.heading,
-    fontSize: 18,
-    textAlign: 'center',
-  },
-  emptySub: {
-    ...typography.body,
-    textAlign: 'center',
-    lineHeight: 21,
-  },
-  notePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: spacing.xs,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  noteText: {
-    fontSize: 11,
-    fontWeight: '500',
+  list: {
+    padding: spacing.xl,
+    gap: spacing.lg,
   },
 });

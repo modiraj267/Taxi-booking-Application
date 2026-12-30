@@ -1,0 +1,355 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { useState } from 'react';
+import {
+  Modal,
+  Pressable,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { AvailabilitySheet } from '../../components/AvailabilitySheet';
+import { CustomButton } from '../../components/CustomButton';
+import { CustomHeader } from '../../components/CustomHeader';
+import { MapCanvas } from '../../components/map/MapCanvas';
+import { VehicleCard } from '../../components/VehicleCard';
+import { useAppDispatch, useAppSelector } from '../../store';
+import {
+  setPromoCode,
+  setScheduledAtLabel,
+  setSelectedVehicle,
+} from '../../store/slices/bookingDraftSlice';
+import { radii, shadows, spacing, typography } from '../../theme';
+import { useAppTheme } from '../../theme/ThemeContext';
+
+const AUTO_IMG = require('../../assets/images/local-ride-auto.png');
+
+export function ChooseRideScreen() {
+  const router = useRouter();
+  const dispatch = useAppDispatch();
+  const params = useLocalSearchParams<{ mode?: string }>();
+  const { colors } = useAppTheme();
+  const draft = useAppSelector((s) => s.bookingDraft);
+
+  const [scheduleMode, setScheduleMode] = useState(
+    params.mode === 'schedule' || Boolean(draft.scheduledAtLabel),
+  );
+  const [promoModalOpen, setPromoModalOpen] = useState(false);
+  const [promoInput, setPromoInput] = useState(draft.promoCode ?? '');
+  const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
+  const [scheduleInput, setScheduleInput] = useState(draft.scheduledAtLabel ?? '');
+  const [sheet, setSheet] = useState<{ title: string; message: string } | null>(null);
+
+  const applyScheduleSlot = () => {
+    const trimmed = scheduleInput.trim();
+    dispatch(setScheduledAtLabel(trimmed || 'Schedule time selected'));
+    setScheduleMode(true);
+    setScheduleModalOpen(false);
+  };
+
+  return (
+    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+      <CustomHeader
+        title="Choose a Ride"
+        elevated
+        align="left"
+        onBack={() => router.back()}
+        rightAction={
+          <Pressable
+            onPress={() =>
+              router.push({
+                pathname: '/(customer)/confirm-spot',
+                params: { stage: 'confirm_drop' },
+              } as Href)
+            }
+            style={[styles.locateHeaderBtn, { backgroundColor: colors.surfaceSunken }]}
+            accessibilityLabel="Adjust route pins"
+          >
+            <Ionicons name="locate" size={18} color={colors.accentDark} />
+          </Pressable>
+        }
+      />
+
+      <View style={styles.mapWrap}>
+        <MapCanvas
+          showRoute
+          showVehicleOnRoute
+          pickup={{ xRatio: draft.pickup.xRatio, yRatio: draft.pickup.yRatio }}
+          drop={{
+            xRatio: draft.destination.xRatio,
+            yRatio: draft.destination.yRatio,
+            badgeLabel: draft.destination.label.trim() || 'Drop Location',
+          }}
+          onRecenter={() =>
+            router.push({
+              pathname: '/(customer)/confirm-spot',
+              params: { stage: 'confirm_pickup' },
+            } as Href)
+          }
+        />
+      </View>
+
+      <View style={[styles.bottomArea, { backgroundColor: colors.surface }]}>
+        <ScrollView contentContainerStyle={styles.vehiclesWrap} showsVerticalScrollIndicator={false}>
+          <VehicleCard
+            title="Auto"
+            seatsLabel="3 seats"
+            fareLabel="Fare API pending"
+            etaLabel="ETA --"
+            selected={draft.selectedVehicle === 'auto'}
+            imageSource={AUTO_IMG}
+            onPress={() => dispatch(setSelectedVehicle('auto'))}
+          />
+          <VehicleCard
+            title="Car"
+            seatsLabel="4 seats"
+            fareLabel="Fare API pending"
+            etaLabel="ETA --"
+            selected={draft.selectedVehicle === 'car'}
+            fallbackIcon="car-sport"
+            onPress={() => dispatch(setSelectedVehicle('car'))}
+          />
+        </ScrollView>
+
+        <View style={[styles.optionsBlock, { borderTopColor: colors.border }]}>
+          <Pressable
+            onPress={() => setPromoModalOpen(true)}
+            style={[styles.optionRow, { borderBottomColor: colors.border }]}
+          >
+            <View style={styles.optionLeft}>
+              <Ionicons name="pricetag" size={18} color={colors.accentDark} />
+              <Text style={[styles.optionTitle, { color: colors.textPrimary }]}>
+                {draft.promoCode ? draft.promoCode : 'Promo Code'}
+              </Text>
+              <Text style={[styles.optionSub, { color: colors.textSecondary }]}>
+                {draft.promoCode ? 'draft entered' : 'validation API pending'}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+          </Pressable>
+
+          <Pressable
+            onPress={() =>
+              router.push({
+                pathname: '/(customer)/payment-options',
+                params: { returnTo: 'choose-ride' },
+              } as Href)
+            }
+            style={styles.optionRow}
+          >
+            <View style={styles.optionLeft}>
+              <View style={[styles.cashCircle, { backgroundColor: colors.success }]}>
+                <Text style={styles.rupeeText}>₹</Text>
+              </View>
+              <Text style={[styles.optionTitle, { color: colors.textPrimary }]}>
+                {draft.paymentLabel}
+              </Text>
+            </View>
+            <Ionicons name="chevron-down" size={18} color={colors.textSecondary} />
+          </Pressable>
+
+          {scheduleMode ? (
+            <View style={styles.scheduleFooter}>
+              <View style={{ flex: 1 }}>
+                <CustomButton
+                  variant="outlineAccent"
+                  label={
+                    draft.scheduledAtLabel
+                      ? `Schedule: ${draft.scheduledAtLabel}`
+                      : 'Press here to Schedule a ride'
+                  }
+                  onPress={() => setScheduleModalOpen(true)}
+                />
+              </View>
+              <Pressable
+                onPress={() => {
+                  setScheduleMode(false);
+                  dispatch(setScheduledAtLabel(null));
+                }}
+                accessibilityLabel="Switch back to immediate ride"
+                style={[styles.calendarFab, { backgroundColor: colors.accentDark }]}
+              >
+                <Ionicons name="calendar-outline" size={22} color="#FFFFFF" />
+              </Pressable>
+            </View>
+          ) : (
+            <View style={styles.scheduleFooter}>
+              <View style={{ flex: 1 }}>
+                <CustomButton
+                  label="Confirm Request"
+                  onPress={() =>
+                    router.push({
+                      pathname: '/(customer)/confirm-spot',
+                      params: { stage: 'confirm_pickup' },
+                    } as Href)
+                  }
+                />
+              </View>
+              <Pressable
+                onPress={() => setScheduleModalOpen(true)}
+                accessibilityLabel="Schedule a ride"
+                style={[styles.calendarFab, { backgroundColor: colors.surfaceSunken, borderWidth: 1, borderColor: colors.borderStrong }]}
+              >
+                <Ionicons name="calendar-outline" size={22} color={colors.accentDark} />
+              </Pressable>
+            </View>
+          )}
+        </View>
+      </View>
+
+      <Modal visible={promoModalOpen} transparent animationType="fade" onRequestClose={() => setPromoModalOpen(false)}>
+        <Pressable style={[styles.backdrop, { backgroundColor: colors.overlay }]} onPress={() => setPromoModalOpen(false)}>
+          <Pressable style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]} onPress={(e) => e.stopPropagation()}>
+            <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Apply Promo Code</Text>
+            <TextInput
+              value={promoInput}
+              onChangeText={setPromoInput}
+              placeholder="Enter promo code"
+              placeholderTextColor={colors.textMuted}
+              autoCapitalize="characters"
+              style={[styles.modalInput, { color: colors.textPrimary, borderColor: colors.borderStrong, backgroundColor: colors.surfaceSunken }]}
+            />
+            <CustomButton
+              label="Save Draft Code"
+              onPress={() => {
+                dispatch(setPromoCode(promoInput.trim() || null));
+                setPromoModalOpen(false);
+                if (promoInput.trim()) {
+                  setSheet({
+                    title: 'Promo Validation Pending',
+                    message: 'Promo verification will run against the backend once ride pricing launches.',
+                  });
+                }
+              }}
+            />
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal visible={scheduleModalOpen} transparent animationType="fade" onRequestClose={() => setScheduleModalOpen(false)}>
+        <Pressable style={[styles.backdrop, { backgroundColor: colors.overlay }]} onPress={() => setScheduleModalOpen(false)}>
+          <Pressable style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]} onPress={(e) => e.stopPropagation()}>
+            <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Schedule Pickup Time</Text>
+            <TextInput
+              value={scheduleInput}
+              onChangeText={setScheduleInput}
+              placeholder="e.g. Tomorrow, 10:20 AM"
+              placeholderTextColor={colors.textMuted}
+              style={[styles.modalInput, { color: colors.textPrimary, borderColor: colors.borderStrong, backgroundColor: colors.surfaceSunken }]}
+            />
+            <CustomButton label="Set Schedule Time" onPress={applyScheduleSlot} />
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <AvailabilitySheet
+        visible={Boolean(sheet)}
+        title={sheet?.title ?? ''}
+        message={sheet?.message ?? ''}
+        onClose={() => setSheet(null)}
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1 },
+  locateHeaderBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: radii.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mapWrap: {
+    flex: 1,
+    minHeight: 200,
+  },
+  bottomArea: {
+    borderTopLeftRadius: radii.sheet,
+    borderTopRightRadius: radii.sheet,
+    ...shadows.navBar,
+  },
+  vehiclesWrap: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.md,
+    gap: spacing.md,
+    maxHeight: 224,
+  },
+  optionsBlock: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.lg,
+  },
+  optionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  optionLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  optionTitle: {
+    ...typography.cardTitle,
+    fontWeight: '700',
+  },
+  optionSub: {
+    ...typography.meta,
+  },
+  cashCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rupeeText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  scheduleFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    marginTop: spacing.sm,
+  },
+  calendarFab: {
+    width: 50,
+    height: 50,
+    borderRadius: radii.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  backdrop: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.xl,
+  },
+  modalCard: {
+    width: '100%',
+    borderRadius: radii.card,
+    padding: spacing.xl,
+    gap: spacing.md,
+    borderWidth: 1,
+  },
+  modalTitle: {
+    ...typography.sectionHeading,
+  },
+  modalInput: {
+    minHeight: 48,
+    borderRadius: radii.control,
+    borderWidth: 1,
+    paddingHorizontal: spacing.md,
+    ...typography.body,
+  },
+});
