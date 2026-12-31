@@ -30,17 +30,30 @@ function normalizeEmail(raw) {
     }
     return email;
 }
+function splitFullName(fullName) {
+    const parts = (fullName ?? '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0)
+        return { firstName: null, lastName: null };
+    if (parts.length === 1)
+        return { firstName: parts[0], lastName: null };
+    return { firstName: parts[0], lastName: parts.slice(1).join(' ') };
+}
 async function buildAuthUserDto(userId, appType) {
     const user = await models_1.UserModel.findOne({ publicId: userId }).lean();
     if (!user)
         throw (0, errors_1.unauthorized)('ACCOUNT_NOT_FOUND', 'Account not found.');
     if (appType === 'DRIVER') {
         const drv = await models_1.DriverModel.findOne({ userId }).lean();
+        const resolvedFull = drv?.fullName ?? user.fullName;
+        const fallbackSplit = splitFullName(resolvedFull);
         return {
             id: user.publicId,
-            fullName: drv?.fullName ?? user.fullName,
+            fullName: resolvedFull,
+            firstName: drv?.firstName ?? user.firstName ?? fallbackSplit.firstName,
+            lastName: drv?.lastName ?? user.lastName ?? fallbackSplit.lastName,
             maskedPhone: (0, formatters_1.maskPhoneNumber)(user.phoneE164),
             email: drv?.email ?? user.email,
+            promoCode: drv?.promoCode ?? user.promoCode ?? null,
             isProfileComplete: Boolean(drv?.isProfileComplete),
             accountStatus: drv?.accountStatus && drv.accountStatus !== 'ACTIVE' ? drv.accountStatus : user.accountStatus,
             roles: [...user.roles],
@@ -52,17 +65,68 @@ async function buildAuthUserDto(userId, appType) {
         };
     }
     const cust = await models_1.CustomerModel.findOne({ userId }).lean();
+    const resolvedFull = cust?.fullName ?? user.fullName;
+    const fallbackSplit = splitFullName(resolvedFull);
     return {
         id: user.publicId,
-        fullName: cust?.fullName ?? user.fullName,
+        fullName: resolvedFull,
+        firstName: cust?.firstName ?? user.firstName ?? fallbackSplit.firstName,
+        lastName: cust?.lastName ?? user.lastName ?? fallbackSplit.lastName,
         maskedPhone: (0, formatters_1.maskPhoneNumber)(user.phoneE164),
         email: cust?.email ?? user.email,
+        promoCode: cust?.promoCode ?? user.promoCode ?? null,
         isProfileComplete: Boolean(cust?.isProfileComplete),
         accountStatus: cust?.accountStatus && cust.accountStatus !== 'ACTIVE' ? cust.accountStatus : user.accountStatus,
         roles: [...user.roles],
         appType: 'CUSTOMER',
         createdAt: user.createdAt.toISOString(),
     };
+}
+async function checkAccountEligibilityForIntent(params) {
+    const lookupFilter = params.channel === 'EMAIL' ? { email: params.identifier } : { phoneE164: params.identifier };
+    const maskedTarget = params.channel === 'EMAIL' ? (0, formatters_1.maskEmailAddress)(params.identifier) : (0, formatters_1.maskPhoneNumber)(params.identifier);
+    const existingUser = await models_1.UserModel.findOne(lookupFilter)
+        .select('publicId roles accountStatus')
+        .lean();
+    if (existingUser) {
+        const access = await (0, lifecycle_service_1.evaluateEffectiveAccess)(existingUser.publicId, params.appType);
+        if (!access.allowed) {
+            void (0, audit_service_1.recordAuthEvent)({
+                eventType: 'AUTH_FAILED',
+                appType: params.appType,
+                userId: existingUser.publicId,
+                maskedPhone: maskedTarget,
+                outcome: 'FAILURE',
+                reason: access.code ?? 'ACCOUNT_RESTRICTED',
+                requestId: params.requestId,
+            });
+            throw (0, errors_1.forbidden)(access.code ?? 'ACCOUNT_RESTRICTED', access.message ?? 'This account is restricted.');
+        }
+    }
+    let isProfileComplete = false;
+    if (existingUser && existingUser.roles.includes(params.appType)) {
+        if (params.appType === 'DRIVER') {
+            const drv = await models_1.DriverModel.findOne({ userId: existingUser.publicId })
+                .select('isProfileComplete')
+                .lean();
+            isProfileComplete = Boolean(drv?.isProfileComplete);
+        }
+        else {
+            const cust = await models_1.CustomerModel.findOne({ userId: existingUser.publicId })
+                .select('isProfileComplete')
+                .lean();
+            isProfileComplete = Boolean(cust?.isProfileComplete);
+        }
+    }
+    if (params.intent === 'LOGIN') {
+        if (!existingUser || !existingUser.roles.includes(params.appType) || !isProfileComplete) {
+            throw (0, errors_1.notFound)('ACCOUNT_NOT_FOUND', 'No registered account found for this mobile number. Please register first.');
+        }
+    }
+    else if (existingUser && existingUser.roles.includes(params.appType) && isProfileComplete) {
+        throw (0, errors_1.conflict)('ACCOUNT_ALREADY_EXISTS', 'This mobile number is already registered. Please sign in.');
+    }
+    return { existingUser, lookupFilter, maskedTarget };
 }
 exports.authService = {
     async sendOtp(input) {
@@ -76,6 +140,12 @@ exports.authService = {
             channel = 'PHONE';
             identifier = normalizePhone(input.phone ?? '');
         }
+        await checkAccountEligibilityForIntent({
+            channel,
+            identifier,
+            appType: input.appType,
+            intent: input.intent,
+        });
         const res = await otp_service_1.otpService.issueChallenge({
             channel,
             identifier,
@@ -118,10 +188,12 @@ exports.authService = {
     async verifyOtp(input) {
         let channel;
         let identifier;
+        let intent;
         try {
             const res = await otp_service_1.otpService.verifyAndConsume(input.challengeId, input.otp, input.appType);
             channel = res.channel;
             identifier = res.identifier;
+            intent = res.intent;
         }
         catch (err) {
             void (0, audit_service_1.recordAuthEvent)({
@@ -134,27 +206,13 @@ exports.authService = {
             throw err;
         }
         const now = new Date();
-        const maskedTarget = channel === 'EMAIL' ? (0, formatters_1.maskEmailAddress)(identifier) : (0, formatters_1.maskPhoneNumber)(identifier);
-        const lookupFilter = channel === 'EMAIL' ? { email: identifier } : { phoneE164: identifier };
-        const existingBefore = await models_1.UserModel.findOne(lookupFilter)
-            .select('publicId roles accountStatus')
-            .lean();
-        // Never reactivate a blocked, suspended, or deleted account via OTP verification!
-        if (existingBefore) {
-            const access = await (0, lifecycle_service_1.evaluateEffectiveAccess)(existingBefore.publicId, input.appType);
-            if (!access.allowed) {
-                void (0, audit_service_1.recordAuthEvent)({
-                    eventType: 'AUTH_FAILED',
-                    appType: input.appType,
-                    userId: existingBefore.publicId,
-                    maskedPhone: maskedTarget,
-                    outcome: 'FAILURE',
-                    reason: access.code ?? 'ACCOUNT_RESTRICTED',
-                    requestId: input.requestId,
-                });
-                throw (0, errors_1.forbidden)(access.code ?? 'ACCOUNT_RESTRICTED', access.message ?? 'This account is restricted.');
-            }
-        }
+        const { existingUser: existingBefore, lookupFilter, maskedTarget } = await checkAccountEligibilityForIntent({
+            channel,
+            identifier,
+            appType: input.appType,
+            intent,
+            requestId: input.requestId,
+        });
         const isNewEnrollment = !existingBefore || !existingBefore.roles.includes(input.appType);
         const updateSet = channel === 'EMAIL'
             ? { email: identifier, lastLoginAt: now, lastActivityAt: now }

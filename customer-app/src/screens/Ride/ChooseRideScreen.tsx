@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Modal,
   Pressable,
   ScrollView,
@@ -14,18 +15,27 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AvailabilitySheet } from '../../components/AvailabilitySheet';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
-import { MapCanvas } from '../../components/map/MapCanvas';
+import { InteractiveMap } from '../../components/map/InteractiveMap';
 import { VehicleCard } from '../../components/VehicleCard';
+import { useComputeRouteMutation } from '../../services/api/mapsApi';
 import { useAppDispatch, useAppSelector } from '../../store';
 import {
   setPromoCode,
+  setRouteSummary,
   setScheduledAtLabel,
   setSelectedVehicle,
 } from '../../store/slices/bookingDraftSlice';
 import { radii, shadows, spacing, typography } from '../../theme';
 import { useAppTheme } from '../../theme/ThemeContext';
+import {
+  decodePolyline,
+  formatDistanceKm,
+  formatDurationMin,
+  type LatLng,
+} from '../../utils/maps';
 
 const AUTO_IMG = require('../../assets/images/local-ride-auto.png');
+const DEFAULT_CENTER: LatLng = { lat: 23.0225, lng: 72.5714 };
 
 export function ChooseRideScreen() {
   const router = useRouter();
@@ -33,6 +43,7 @@ export function ChooseRideScreen() {
   const params = useLocalSearchParams<{ mode?: string }>();
   const { colors } = useAppTheme();
   const draft = useAppSelector((s) => s.bookingDraft);
+  const [computeRoute] = useComputeRouteMutation();
 
   const [scheduleMode, setScheduleMode] = useState(
     params.mode === 'schedule' || Boolean(draft.scheduledAtLabel),
@@ -42,6 +53,92 @@ export function ChooseRideScreen() {
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
   const [scheduleInput, setScheduleInput] = useState(draft.scheduledAtLabel ?? '');
   const [sheet, setSheet] = useState<{ title: string; message: string } | null>(null);
+  const [routeLoading, setRouteLoading] = useState(false);
+  const [routeError, setRouteError] = useState<string | null>(null);
+
+  const pickupPoint = useMemo<LatLng | null>(() => {
+    if (typeof draft.pickup.lat === 'number' && typeof draft.pickup.lng === 'number') {
+      return { lat: draft.pickup.lat, lng: draft.pickup.lng };
+    }
+    if (draft.currentLocation) {
+      return { lat: draft.currentLocation.lat, lng: draft.currentLocation.lng };
+    }
+    return null;
+  }, [draft.currentLocation, draft.pickup.lat, draft.pickup.lng]);
+
+  const dropPoint = useMemo<LatLng | null>(() => {
+    if (typeof draft.destination.lat === 'number' && typeof draft.destination.lng === 'number') {
+      return { lat: draft.destination.lat, lng: draft.destination.lng };
+    }
+    return null;
+  }, [draft.destination.lat, draft.destination.lng]);
+
+  const validStops = useMemo<LatLng[]>(
+    () =>
+      draft.stops
+        .filter(
+          (s): s is typeof s & { lat: number; lng: number } =>
+            typeof s.lat === 'number' && typeof s.lng === 'number',
+        )
+        .slice(0, 5)
+        .map((s) => ({ lat: s.lat, lng: s.lng })),
+    [draft.stops],
+  );
+
+  const routeKey = useMemo(() => {
+    if (!pickupPoint || !dropPoint) return '';
+    return [pickupPoint, ...validStops, dropPoint]
+      .map((p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`)
+      .join(';');
+  }, [pickupPoint, dropPoint, validStops]);
+
+  const fetchRoute = useCallback(async () => {
+    if (!pickupPoint || !dropPoint || !routeKey) return;
+    setRouteLoading(true);
+    setRouteError(null);
+    try {
+      const res = await computeRoute({
+        origin: pickupPoint,
+        destination: dropPoint,
+        stops: validStops,
+      }).unwrap();
+      dispatch(
+        setRouteSummary({
+          distanceMeters: res.distanceMeters,
+          durationSeconds: res.durationSeconds,
+          polyline: res.polyline,
+          routeKey,
+        }),
+      );
+    } catch (err) {
+      const apiErr = err as { status?: number | string; data?: { message?: string } };
+      setRouteError(
+        apiErr?.status === 'FETCH_ERROR'
+          ? 'Offline or network error while calculating route.'
+          : apiErr?.data?.message || 'Unable to calculate driving route.',
+      );
+    } finally {
+      setRouteLoading(false);
+    }
+  }, [computeRoute, dispatch, dropPoint, pickupPoint, routeKey, validStops]);
+
+  useEffect(() => {
+    if (!routeKey) return;
+    if (draft.routeSummary?.routeKey === routeKey) return;
+    void fetchRoute();
+  }, [draft.routeSummary?.routeKey, fetchRoute, routeKey]);
+
+  const routeCoordinates = useMemo(
+    () => (draft.routeSummary?.polyline ? decodePolyline(draft.routeSummary.polyline) : []),
+    [draft.routeSummary?.polyline],
+  );
+
+  const distanceText = draft.routeSummary
+    ? formatDistanceKm(draft.routeSummary.distanceMeters)
+    : '-- km';
+  const durationText = draft.routeSummary
+    ? formatDurationMin(draft.routeSummary.durationSeconds)
+    : '-- min';
 
   const applyScheduleSlot = () => {
     const trimmed = scheduleInput.trim();
@@ -62,7 +159,7 @@ export function ChooseRideScreen() {
             onPress={() =>
               router.push({
                 pathname: '/(customer)/confirm-spot',
-                params: { stage: 'confirm_drop' },
+                params: { stage: 'confirm_drop', returnOnConfirm: 'back' },
               } as Href)
             }
             style={[styles.locateHeaderBtn, { backgroundColor: colors.surfaceSunken }]}
@@ -74,22 +171,62 @@ export function ChooseRideScreen() {
       />
 
       <View style={styles.mapWrap}>
-        <MapCanvas
-          showRoute
-          showVehicleOnRoute
-          pickup={{ xRatio: draft.pickup.xRatio, yRatio: draft.pickup.yRatio }}
-          drop={{
-            xRatio: draft.destination.xRatio,
-            yRatio: draft.destination.yRatio,
-            badgeLabel: draft.destination.label.trim() || 'Drop Location',
-          }}
+        <InteractiveMap
+          center={pickupPoint ?? dropPoint ?? DEFAULT_CENTER}
+          pickup={pickupPoint}
+          destination={dropPoint}
+          stops={validStops}
+          routeCoordinates={routeCoordinates}
+          fitBoundsPaddingBottom={56}
+          loading={routeLoading}
+          errorMessage={routeError}
+          onRetry={() => void fetchRoute()}
           onRecenter={() =>
             router.push({
               pathname: '/(customer)/confirm-spot',
-              params: { stage: 'confirm_pickup' },
+              params: { stage: 'confirm_pickup', returnOnConfirm: 'back' },
             } as Href)
           }
         />
+
+        {draft.routeSummary ? (
+          <View
+            style={[
+              styles.routeMetricsPill,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Ionicons name="navigate" size={14} color={colors.accentDark} />
+            <Text style={[styles.routeMetricsText, { color: colors.textPrimary }]}>
+              {`${distanceText} • ${durationText}`}
+            </Text>
+          </View>
+        ) : !pickupPoint || !dropPoint ? (
+          <Pressable
+            onPress={() => router.push('/(customer)/choose-destination' as Href)}
+            style={[
+              styles.routeMetricsPill,
+              { backgroundColor: colors.surface, borderColor: colors.accentBorder },
+            ]}
+          >
+            <Ionicons name="location-outline" size={14} color={colors.accentDark} />
+            <Text style={[styles.routeMetricsText, { color: colors.accentDark }]}>
+              Select pickup & destination to view route
+            </Text>
+          </Pressable>
+        ) : routeLoading ? (
+          <View
+            style={[
+              styles.routeMetricsPill,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <ActivityIndicator size="small" color={colors.accentDark} />
+            <Text style={[styles.routeMetricsText, { color: colors.textSecondary }]}>
+              Calculating route…
+            </Text>
+          </View>
+        ) : null}
       </View>
 
       <View style={[styles.bottomArea, { backgroundColor: colors.surface }]}>
@@ -98,7 +235,7 @@ export function ChooseRideScreen() {
             title="Auto"
             seatsLabel="3 seats"
             fareLabel="Fare API pending"
-            etaLabel="ETA --"
+            etaLabel={draft.routeSummary ? `${durationText} • ${distanceText}` : 'ETA --'}
             selected={draft.selectedVehicle === 'auto'}
             imageSource={AUTO_IMG}
             onPress={() => dispatch(setSelectedVehicle('auto'))}
@@ -107,7 +244,7 @@ export function ChooseRideScreen() {
             title="Car"
             seatsLabel="4 seats"
             fareLabel="Fare API pending"
-            etaLabel="ETA --"
+            etaLabel={draft.routeSummary ? `${durationText} • ${distanceText}` : 'ETA --'}
             selected={draft.selectedVehicle === 'car'}
             fallbackIcon="car-sport"
             onPress={() => dispatch(setSelectedVehicle('car'))}
@@ -200,7 +337,14 @@ export function ChooseRideScreen() {
               <Pressable
                 onPress={() => setScheduleModalOpen(true)}
                 accessibilityLabel="Schedule a ride"
-                style={[styles.calendarFab, { backgroundColor: colors.surfaceSunken, borderWidth: 1, borderColor: colors.borderStrong }]}
+                style={[
+                  styles.calendarFab,
+                  {
+                    backgroundColor: colors.surfaceSunken,
+                    borderWidth: 1,
+                    borderColor: colors.borderStrong,
+                  },
+                ]}
               >
                 <Ionicons name="calendar-outline" size={22} color={colors.accentDark} />
               </Pressable>
@@ -276,6 +420,24 @@ const styles = StyleSheet.create({
   mapWrap: {
     flex: 1,
     minHeight: 200,
+    position: 'relative',
+  },
+  routeMetricsPill: {
+    position: 'absolute',
+    bottom: spacing.lg,
+    left: spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 7,
+    borderRadius: radii.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    ...shadows.card,
+  },
+  routeMetricsText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   bottomArea: {
     borderTopLeftRadius: radii.sheet,

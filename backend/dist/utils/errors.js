@@ -8,6 +8,8 @@ exports.notFound = notFound;
 exports.conflict = conflict;
 exports.gone = gone;
 exports.tooManyRequests = tooManyRequests;
+exports.unprocessableEntity = unprocessableEntity;
+exports.badGateway = badGateway;
 exports.serviceUnavailable = serviceUnavailable;
 class ApiError extends Error {
     statusCode;
@@ -44,6 +46,12 @@ function gone(code, message) {
 }
 function tooManyRequests(code, message, retryAfterSeconds) {
     return new ApiError(429, code, message, { retryAfterSeconds });
+}
+function unprocessableEntity(code, message, details) {
+    return new ApiError(422, code, message, { details });
+}
+function badGateway(code, message) {
+    return new ApiError(502, code, message);
 }
 function serviceUnavailable(code, message) {
     return new ApiError(503, code, message);

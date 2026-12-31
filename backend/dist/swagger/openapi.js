@@ -18,6 +18,7 @@ function buildOpenApiSpec() {
             { name: 'Health' },
             { name: 'Authentication' },
             { name: 'User Profile' },
+            { name: 'Maps' },
             { name: 'Admin Authentication' },
             { name: 'Admin Dashboard' },
             { name: 'Admin Users & Lifecycle' },

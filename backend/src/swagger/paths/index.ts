@@ -254,6 +254,100 @@ export const swaggerPaths: Record<string, Record<string, unknown>> = {
       },
     },
   },
+  '/maps/autocomplete': {
+    get: {
+      tags: ['Maps'],
+      summary: 'Location-biased place autocomplete via Photon (30 req/min/user)',
+      security: mobileSec,
+      parameters: [
+        { name: 'X-App-Type', in: 'header', required: false, schema: { type: 'string', enum: ['CUSTOMER', 'DRIVER'] } },
+        { name: 'q', in: 'query', required: true, schema: { type: 'string', minLength: 2, maxLength: 120 }, example: 'Airport' },
+        { name: 'lat', in: 'query', required: false, schema: { type: 'number', minimum: -90, maximum: 90 }, example: 23.0225 },
+        { name: 'lng', in: 'query', required: false, schema: { type: 'number', minimum: -180, maximum: 180 }, example: 72.5714 },
+        { name: 'limit', in: 'query', required: false, schema: { type: 'integer', minimum: 1, maximum: 10, default: 6 } },
+      ],
+      responses: {
+        200: { description: 'Deduplicated autocomplete items', content: { 'application/json': { schema: { $ref: '#/components/schemas/MapsAutocompleteResponse' } } } },
+        400: err('Invalid query parameters'),
+        401: err('Unauthorized'),
+        403: err('App mismatch or restricted account'),
+        429: err('Rate limit exceeded'),
+        502: err('Upstream provider failure'),
+        503: err('Provider timeout'),
+      },
+    },
+  },
+  '/maps/place-details': {
+    get: {
+      tags: ['Maps'],
+      summary: 'Place details by OSM object ID (60 req/min/user)',
+      security: mobileSec,
+      parameters: [
+        { name: 'X-App-Type', in: 'header', required: false, schema: { type: 'string', enum: ['CUSTOMER', 'DRIVER'] } },
+        { name: 'placeId', in: 'query', required: true, schema: { type: 'string', pattern: '^osm:(N|W|R)\\d+$' }, example: 'osm:N12345' },
+      ],
+      responses: {
+        200: { description: 'Place details', content: { 'application/json': { schema: { $ref: '#/components/schemas/MapsPlaceDetailsResponse' } } } },
+        400: err('Invalid placeId format'),
+        401: err('Unauthorized'),
+        403: err('App mismatch or restricted account'),
+        404: err('Place not found'),
+        429: err('Rate limit exceeded'),
+        502: err('Upstream provider failure'),
+        503: err('Provider timeout'),
+      },
+    },
+  },
+  '/maps/reverse-geocode': {
+    get: {
+      tags: ['Maps'],
+      summary: 'Reverse geocode coordinates while preserving input lat/lng (30 req/min/user)',
+      security: mobileSec,
+      parameters: [
+        { name: 'X-App-Type', in: 'header', required: false, schema: { type: 'string', enum: ['CUSTOMER', 'DRIVER'] } },
+        { name: 'lat', in: 'query', required: true, schema: { type: 'number', minimum: -90, maximum: 90 }, example: 23.0225 },
+        { name: 'lng', in: 'query', required: true, schema: { type: 'number', minimum: -180, maximum: 180 }, example: 72.5714 },
+      ],
+      responses: {
+        200: { description: 'Reverse geocoded address', content: { 'application/json': { schema: { $ref: '#/components/schemas/MapsReverseGeocodeResponse' } } } },
+        400: err('Invalid coordinates'),
+        401: err('Unauthorized'),
+        403: err('App mismatch or restricted account'),
+        404: err('Unable to reverse geocode coordinates'),
+        429: err('Rate limit exceeded'),
+        502: err('Upstream provider failure'),
+        503: err('Provider timeout'),
+      },
+    },
+  },
+  '/maps/route': {
+    post: {
+      tags: ['Maps'],
+      summary: 'Calculate driving route via OSRM with up to 5 ordered stops (30 req/min/user)',
+      security: mobileSec,
+      parameters: [
+        { name: 'X-App-Type', in: 'header', required: false, schema: { type: 'string', enum: ['CUSTOMER', 'DRIVER'] } },
+      ],
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: { $ref: '#/components/schemas/MapsRouteRequest' },
+          },
+        },
+      },
+      responses: {
+        200: { description: 'Driving route summary and precision-5 encoded polyline', content: { 'application/json': { schema: { $ref: '#/components/schemas/MapsRouteResponse' } } } },
+        400: err('Invalid route payload'),
+        401: err('Unauthorized'),
+        403: err('App mismatch or restricted account'),
+        422: err('No drivable route found'),
+        429: err('Rate limit exceeded'),
+        502: err('Upstream provider failure'),
+        503: err('Provider timeout'),
+      },
+    },
+  },
   '/admin/auth/login': {
     post: {
       tags: ['Admin Authentication'],

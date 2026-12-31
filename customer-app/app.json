@@ -13,6 +13,10 @@
     },
     "android": {
       "package": "com.taxibooking.customer",
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#FFFFFF"
@@ -21,6 +25,12 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Taxi Customer to access your location to set your pickup point and show nearby roads."
+        }
+      ],
       [
         "expo-splash-screen",
         {

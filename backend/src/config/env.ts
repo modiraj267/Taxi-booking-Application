@@ -72,6 +72,13 @@ const envSchema = z.object({
   ADMIN_REFRESH_TTL_SECONDS: intFromEnv(28800, 300, 604800),
 
   SWAGGER_ENABLED: boolFromEnv(true),
+
+  MAPS_PHOTON_URL: z.string().url().default('https://photon.komoot.io'),
+  MAPS_NOMINATIM_URL: z.string().url().default('https://nominatim.openstreetmap.org'),
+  MAPS_OSRM_URL: z.string().url().default('https://router.project-osrm.org'),
+  MAPS_PROVIDER_TIMEOUT_MS: intFromEnv(5000, 1000, 30000),
+  MAPS_USER_AGENT: z.string().min(3).default('TaxiBookingApp/1.0 (contact@taxibooking.local)'),
+  MAPS_NOMINATIM_MIN_INTERVAL_MS: intFromEnv(1000, 0, 10000),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

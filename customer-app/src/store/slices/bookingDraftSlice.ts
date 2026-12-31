@@ -5,13 +5,40 @@ export type PaymentMethodKey = 'cash' | 'wallet' | 'upi' | 'pay_at_drop' | 'gpay
 
 export interface SpotCoord {
   label: string;
-  xRatio: number; // 0..1 relative map canvas coordinate
-  yRatio: number; // 0..1 relative map canvas coordinate
+  address?: string;
+  placeId?: string | null;
+  city?: string | null;
+  postalCode?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+  isManual?: boolean;
+  xRatio: number; // legacy fallback ratio
+  yRatio: number; // legacy fallback ratio
+}
+
+export interface RouteSummaryState {
+  distanceMeters: number;
+  durationSeconds: number;
+  polyline: string;
+  routeKey: string;
+}
+
+export interface CurrentLocationState {
+  lat: number;
+  lng: number;
+  address?: string;
+  shortName?: string;
+  city?: string | null;
+  postalCode?: string | null;
+  permissionStatus: 'unknown' | 'granted' | 'denied' | 'disabled';
 }
 
 export interface BookingDraftState {
   pickup: SpotCoord;
   destination: SpotCoord;
+  stops: SpotCoord[];
+  currentLocation: CurrentLocationState | null;
+  routeSummary: RouteSummaryState | null;
   selectedVehicle: VehicleTypeKey;
   paymentMethod: PaymentMethodKey;
   paymentLabel: string;
@@ -19,17 +46,36 @@ export interface BookingDraftState {
   promoCode: string | null;
 }
 
+export const MAX_ROUTE_STOPS = 5;
+
 const initialState: BookingDraftState = {
   pickup: {
     label: '',
+    address: '',
+    placeId: null,
+    city: null,
+    postalCode: null,
+    lat: null,
+    lng: null,
+    isManual: false,
     xRatio: 0.62,
     yRatio: 0.66,
   },
   destination: {
     label: '',
+    address: '',
+    placeId: null,
+    city: null,
+    postalCode: null,
+    lat: null,
+    lng: null,
+    isManual: false,
     xRatio: 0.34,
     yRatio: 0.24,
   },
+  stops: [],
+  currentLocation: null,
+  routeSummary: null,
   selectedVehicle: 'auto',
   paymentMethod: 'cash',
   paymentLabel: 'Cash',
@@ -43,9 +89,41 @@ const bookingDraftSlice = createSlice({
   reducers: {
     setPickup(state, action: PayloadAction<Partial<SpotCoord>>) {
       state.pickup = { ...state.pickup, ...action.payload };
+      state.routeSummary = null;
     },
     setDestination(state, action: PayloadAction<Partial<SpotCoord>>) {
       state.destination = { ...state.destination, ...action.payload };
+      state.routeSummary = null;
+    },
+    addStop(state, action: PayloadAction<Partial<SpotCoord> | undefined>) {
+      if (state.stops.length >= MAX_ROUTE_STOPS) return;
+      state.stops.push({
+        label: '',
+        address: '',
+        placeId: null,
+        lat: null,
+        lng: null,
+        xRatio: 0.5,
+        yRatio: 0.5,
+        ...action.payload,
+      });
+      state.routeSummary = null;
+    },
+    updateStop(state, action: PayloadAction<{ index: number; patch: Partial<SpotCoord> }>) {
+      const existing = state.stops[action.payload.index];
+      if (!existing) return;
+      state.stops[action.payload.index] = { ...existing, ...action.payload.patch };
+      state.routeSummary = null;
+    },
+    removeStop(state, action: PayloadAction<number>) {
+      state.stops.splice(action.payload, 1);
+      state.routeSummary = null;
+    },
+    setCurrentLocation(state, action: PayloadAction<CurrentLocationState | null>) {
+      state.currentLocation = action.payload;
+    },
+    setRouteSummary(state, action: PayloadAction<RouteSummaryState | null>) {
+      state.routeSummary = action.payload;
     },
     setSelectedVehicle(state, action: PayloadAction<VehicleTypeKey>) {
       state.selectedVehicle = action.payload;
@@ -72,6 +150,11 @@ const bookingDraftSlice = createSlice({
 export const {
   setPickup,
   setDestination,
+  addStop,
+  updateStop,
+  removeStop,
+  setCurrentLocation,
+  setRouteSummary,
   setSelectedVehicle,
   setPaymentSelection,
   setScheduledAtLabel,

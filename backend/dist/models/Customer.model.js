@@ -39,7 +39,10 @@ const constants_1 = require("../constants");
 const customerSchema = new mongoose_1.Schema({
     userId: { type: String, required: true, unique: true, index: true },
     fullName: { type: String, default: null, maxlength: 80 },
+    firstName: { type: String, default: null, maxlength: 40 },
+    lastName: { type: String, default: null, maxlength: 40 },
     email: { type: String, default: null, lowercase: true, trim: true, maxlength: 120 },
+    promoCode: { type: String, default: null, uppercase: true, trim: true, maxlength: 32 },
     isProfileComplete: { type: Boolean, default: false },
     accountStatus: { type: String, enum: constants_1.ACCOUNT_STATUSES, default: 'ACTIVE', index: true },
     blockReason: { type: String, default: null, maxlength: 500 },

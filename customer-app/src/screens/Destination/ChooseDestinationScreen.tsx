@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, type Href } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -16,26 +17,214 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AvailabilitySheet } from '../../components/AvailabilitySheet';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
+import {
+  useLazyAutocompletePlacesQuery,
+  useLazyGetPlaceDetailsQuery,
+  type AutocompletePlaceItem,
+} from '../../services/api/mapsApi';
 import { useAppDispatch, useAppSelector } from '../../store';
-import { setDestination, setPickup } from '../../store/slices/bookingDraftSlice';
+import {
+  MAX_ROUTE_STOPS,
+  addStop,
+  removeStop,
+  setDestination,
+  setPickup,
+  updateStop,
+} from '../../store/slices/bookingDraftSlice';
 import { radii, spacing, typography } from '../../theme';
 import { useAppTheme } from '../../theme/ThemeContext';
+import { formatDistanceKm } from '../../utils/maps';
+
+type ActiveField = { type: 'pickup' } | { type: 'destination' } | { type: 'stop'; index: number };
 
 export function ChooseDestinationScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const { colors } = useAppTheme();
   const draft = useAppSelector((s) => s.bookingDraft);
-  const [focusedField, setFocusedField] = useState<'pickup' | 'destination'>('pickup');
+
+  const [focusedField, setFocusedField] = useState<ActiveField>({ type: 'destination' });
   const [sheet, setSheet] = useState<{ title: string; message: string } | null>(null);
+  const [suggestions, setSuggestions] = useState<AutocompletePlaceItem[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [selectingPlaceId, setSelectingPlaceId] = useState<string | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [hasSearched, setHasSearched] = useState(false);
+
+  const [triggerAutocomplete] = useLazyAutocompletePlacesQuery();
+  const [triggerPlaceDetails] = useLazyGetPlaceDetailsQuery();
+
+  const activeQueryRef = useRef<{ abort: () => void } | null>(null);
+  const requestSeqRef = useRef(0);
+
+  useEffect(() => {
+    if (
+      !draft.pickup.isManual &&
+      !draft.pickup.label &&
+      draft.currentLocation &&
+      (draft.currentLocation.shortName || draft.currentLocation.address)
+    ) {
+      dispatch(
+        setPickup({
+          label: draft.currentLocation.shortName || draft.currentLocation.address || '',
+          address: draft.currentLocation.address || '',
+          city: draft.currentLocation.city ?? null,
+          postalCode: draft.currentLocation.postalCode ?? null,
+          lat: draft.currentLocation.lat,
+          lng: draft.currentLocation.lng,
+          isManual: false,
+        }),
+      );
+    }
+  }, [dispatch, draft.currentLocation, draft.pickup.isManual, draft.pickup.label]);
+
+  const activeQueryText =
+    focusedField.type === 'pickup'
+      ? draft.pickup.label
+      : focusedField.type === 'destination'
+        ? draft.destination.label
+        : (draft.stops[focusedField.index]?.label ?? '');
+
+  useEffect(() => {
+    const q = activeQueryText.trim();
+    if (q.length < 3) {
+      activeQueryRef.current?.abort();
+      activeQueryRef.current = null;
+      setSuggestions([]);
+      setSearchLoading(false);
+      setSearchError(null);
+      setHasSearched(false);
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      activeQueryRef.current?.abort();
+      const seq = ++requestSeqRef.current;
+      setSearchLoading(true);
+      setSearchError(null);
+
+      const biasLat = draft.pickup.lat ?? draft.currentLocation?.lat ?? undefined;
+      const biasLng = draft.pickup.lng ?? draft.currentLocation?.lng ?? undefined;
+
+      const req = triggerAutocomplete({
+        q,
+        lat: typeof biasLat === 'number' ? biasLat : undefined,
+        lng: typeof biasLng === 'number' ? biasLng : undefined,
+        limit: 6,
+      });
+      activeQueryRef.current = req;
+
+      req
+        .unwrap()
+        .then((res) => {
+          if (seq !== requestSeqRef.current) return;
+          setSuggestions(res.items);
+          setHasSearched(true);
+        })
+        .catch((err: { name?: string; status?: number | string; data?: { message?: string } }) => {
+          if (seq !== requestSeqRef.current || err?.name === 'AbortError') return;
+          setSuggestions([]);
+          setHasSearched(true);
+          setSearchError(
+            err?.status === 'FETCH_ERROR'
+              ? 'Offline or network error. Check your connection and retry.'
+              : err?.data?.message || 'Unable to load place suggestions.',
+          );
+        })
+        .finally(() => {
+          if (seq === requestSeqRef.current) {
+            setSearchLoading(false);
+          }
+        });
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [activeQueryText, draft.currentLocation?.lat, draft.currentLocation?.lng, draft.pickup.lat, draft.pickup.lng, triggerAutocomplete]);
+
+  useEffect(() => {
+    return () => {
+      activeQueryRef.current?.abort();
+    };
+  }, []);
+
+  const applyFieldPatch = (
+    field: ActiveField,
+    patch: {
+      label: string;
+      address: string;
+      placeId: string;
+      city: string | null;
+      postalCode: string | null;
+      lat: number;
+      lng: number;
+    },
+  ) => {
+    if (field.type === 'pickup') {
+      dispatch(setPickup({ ...patch, isManual: true }));
+    } else if (field.type === 'destination') {
+      dispatch(setDestination({ ...patch, isManual: true }));
+    } else {
+      dispatch(updateStop({ index: field.index, patch: { ...patch, isManual: true } }));
+    }
+  };
+
+  const handleSelectSuggestion = async (item: AutocompletePlaceItem) => {
+    const targetField = focusedField;
+    activeQueryRef.current?.abort();
+    setSelectingPlaceId(item.placeId);
+    setSearchError(null);
+
+    try {
+      const details = await triggerPlaceDetails({ placeId: item.placeId }).unwrap();
+      applyFieldPatch(targetField, {
+        label: details.name || item.title,
+        address: details.address || item.address,
+        placeId: details.placeId,
+        city: details.city,
+        postalCode: details.postalCode,
+        lat: details.lat,
+        lng: details.lng,
+      });
+    } catch {
+      applyFieldPatch(targetField, {
+        label: item.title,
+        address: item.address,
+        placeId: item.placeId,
+        city: item.city,
+        postalCode: item.postalCode,
+        lat: item.lat,
+        lng: item.lng,
+      });
+    } finally {
+      setSelectingPlaceId(null);
+      setSuggestions([]);
+      setHasSearched(false);
+      Keyboard.dismiss();
+    }
+  };
 
   const openInfo = (title: string, message: string) => {
     Keyboard.dismiss();
     setSheet({ title, message });
   };
 
-  const canContinue =
-    draft.pickup.label.trim().length > 0 || draft.destination.label.trim().length > 0;
+  const hasValidPickup =
+    typeof draft.pickup.lat === 'number' && typeof draft.pickup.lng === 'number';
+  const hasValidDestination =
+    typeof draft.destination.lat === 'number' && typeof draft.destination.lng === 'number';
+  const canContinue = hasValidPickup && hasValidDestination;
+
+  const openMapPicker = () => {
+    const stage = focusedField.type === 'pickup' ? 'confirm_pickup' : 'confirm_drop';
+    router.push({
+      pathname: '/(customer)/confirm-spot',
+      params: {
+        stage,
+        returnOnConfirm: 'back',
+        ...(focusedField.type === 'stop' ? { stopIndex: String(focusedField.index) } : {}),
+      },
+    } as Href);
+  };
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
@@ -50,16 +239,18 @@ export function ChooseDestinationScreen() {
                 {
                   backgroundColor: colors.surface,
                   borderColor:
-                    focusedField === 'pickup' ? colors.accentDark : colors.borderStrong,
-                  borderWidth: focusedField === 'pickup' ? 1.5 : 1,
+                    focusedField.type === 'pickup' ? colors.accentDark : colors.borderStrong,
+                  borderWidth: focusedField.type === 'pickup' ? 1.5 : 1,
                 },
               ]}
             >
               <View style={[styles.pickupRing, { borderColor: colors.accentDark }]} />
               <TextInput
                 value={draft.pickup.label}
-                onChangeText={(txt) => dispatch(setPickup({ label: txt }))}
-                onFocus={() => setFocusedField('pickup')}
+                onChangeText={(txt) =>
+                  dispatch(setPickup({ label: txt, lat: null, lng: null, placeId: null, isManual: true }))
+                }
+                onFocus={() => setFocusedField({ type: 'pickup' })}
                 placeholder="Choose pick up point"
                 placeholderTextColor={colors.textMuted}
                 style={[styles.input, { color: colors.textPrimary }]}
@@ -67,7 +258,18 @@ export function ChooseDestinationScreen() {
               />
               {draft.pickup.label.length > 0 ? (
                 <Pressable
-                  onPress={() => dispatch(setPickup({ label: '' }))}
+                  onPress={() =>
+                    dispatch(
+                      setPickup({
+                        label: '',
+                        address: '',
+                        placeId: null,
+                        lat: null,
+                        lng: null,
+                        isManual: true,
+                      }),
+                    )
+                  }
                   hitSlop={8}
                   accessibilityLabel="Clear pickup"
                 >
@@ -76,7 +278,48 @@ export function ChooseDestinationScreen() {
               ) : null}
             </View>
 
-            <View style={[styles.connectorLine, { borderColor: colors.textMuted }]} />
+            {draft.stops.map((stop, idx) => (
+              <View
+                key={`stop-${idx}`}
+                style={[
+                  styles.inputBox,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor:
+                      focusedField.type === 'stop' && focusedField.index === idx
+                        ? colors.accentDark
+                        : colors.borderStrong,
+                    borderWidth: focusedField.type === 'stop' && focusedField.index === idx ? 1.5 : 1,
+                  },
+                ]}
+              >
+                <View style={[styles.stopBadge, { backgroundColor: colors.textPrimary }]}>
+                  <Text style={styles.stopBadgeText}>{idx + 1}</Text>
+                </View>
+                <TextInput
+                  value={stop.label}
+                  onChangeText={(txt) =>
+                    dispatch(
+                      updateStop({
+                        index: idx,
+                        patch: { label: txt, lat: null, lng: null, placeId: null, isManual: true },
+                      }),
+                    )
+                  }
+                  onFocus={() => setFocusedField({ type: 'stop', index: idx })}
+                  placeholder={`Stop ${idx + 1}`}
+                  placeholderTextColor={colors.textMuted}
+                  style={[styles.input, { color: colors.textPrimary }]}
+                />
+                <Pressable
+                  onPress={() => dispatch(removeStop(idx))}
+                  hitSlop={8}
+                  accessibilityLabel={`Remove stop ${idx + 1}`}
+                >
+                  <Ionicons name="trash-outline" size={18} color={colors.error} />
+                </Pressable>
+              </View>
+            ))}
 
             <View
               style={[
@@ -84,16 +327,26 @@ export function ChooseDestinationScreen() {
                 {
                   backgroundColor: colors.surface,
                   borderColor:
-                    focusedField === 'destination' ? colors.accentDark : colors.borderStrong,
-                  borderWidth: focusedField === 'destination' ? 1.5 : 1,
+                    focusedField.type === 'destination' ? colors.accentDark : colors.borderStrong,
+                  borderWidth: focusedField.type === 'destination' ? 1.5 : 1,
                 },
               ]}
             >
               <Ionicons name="location" size={18} color={colors.error} />
               <TextInput
                 value={draft.destination.label}
-                onChangeText={(txt) => dispatch(setDestination({ label: txt }))}
-                onFocus={() => setFocusedField('destination')}
+                onChangeText={(txt) =>
+                  dispatch(
+                    setDestination({
+                      label: txt,
+                      lat: null,
+                      lng: null,
+                      placeId: null,
+                      isManual: true,
+                    }),
+                  )
+                }
+                onFocus={() => setFocusedField({ type: 'destination' })}
                 placeholder="Choose your destination"
                 placeholderTextColor={colors.textMuted}
                 style={[styles.input, { color: colors.textPrimary }]}
@@ -102,7 +355,18 @@ export function ChooseDestinationScreen() {
               />
               {draft.destination.label.length > 0 ? (
                 <Pressable
-                  onPress={() => dispatch(setDestination({ label: '' }))}
+                  onPress={() =>
+                    dispatch(
+                      setDestination({
+                        label: '',
+                        address: '',
+                        placeId: null,
+                        lat: null,
+                        lng: null,
+                        isManual: true,
+                      }),
+                    )
+                  }
                   hitSlop={8}
                   accessibilityLabel="Clear destination"
                 >
@@ -110,15 +374,85 @@ export function ChooseDestinationScreen() {
                 </Pressable>
               ) : null}
             </View>
+
+            {draft.stops.length < MAX_ROUTE_STOPS ? (
+              <Pressable
+                onPress={() => {
+                  const newIndex = draft.stops.length;
+                  dispatch(addStop(undefined));
+                  setFocusedField({ type: 'stop', index: newIndex });
+                }}
+                style={({ pressed }) => [styles.addStopBtn, pressed && { opacity: 0.75 }]}
+              >
+                <Ionicons name="add-circle-outline" size={18} color={colors.accentDark} />
+                <Text style={[styles.addStopText, { color: colors.accentDark }]}>
+                  Add stop ({draft.stops.length}/{MAX_ROUTE_STOPS})
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
 
+          {searchLoading ? (
+            <View style={[styles.statusCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <ActivityIndicator size="small" color={colors.accentDark} />
+              <Text style={[styles.statusText, { color: colors.textSecondary }]}>
+                Searching places…
+              </Text>
+            </View>
+          ) : searchError ? (
+            <View style={[styles.statusCard, { backgroundColor: colors.surface, borderColor: colors.error }]}>
+              <Ionicons name="alert-circle-outline" size={18} color={colors.error} />
+              <Text style={[styles.statusText, { color: colors.textPrimary }]}>{searchError}</Text>
+            </View>
+          ) : suggestions.length > 0 ? (
+            <View style={[styles.suggestionsCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              {suggestions.map((item, idx) => (
+                <Pressable
+                  key={item.placeId}
+                  onPress={() => void handleSelectSuggestion(item)}
+                  style={({ pressed }) => [
+                    styles.suggestionRow,
+                    idx < suggestions.length - 1 && {
+                      borderBottomWidth: StyleSheet.hairlineWidth,
+                      borderBottomColor: colors.border,
+                    },
+                    pressed && { opacity: 0.75 },
+                  ]}
+                >
+                  <View style={[styles.actionIcon, { backgroundColor: colors.surfaceSunken }]}>
+                    {selectingPlaceId === item.placeId ? (
+                      <ActivityIndicator size="small" color={colors.accentDark} />
+                    ) : (
+                      <Ionicons name="location-outline" size={18} color={colors.accentDark} />
+                    )}
+                  </View>
+                  <View style={styles.suggestionBody}>
+                    <Text style={[styles.savedTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+                      {item.title}
+                    </Text>
+                    <Text style={[styles.savedSub, { color: colors.textSecondary }]} numberOfLines={2}>
+                      {item.subtitle || item.address}
+                    </Text>
+                  </View>
+                  {typeof item.distanceMeters === 'number' ? (
+                    <Text style={[styles.distText, { color: colors.textMuted }]}>
+                      {formatDistanceKm(item.distanceMeters)}
+                    </Text>
+                  ) : null}
+                </Pressable>
+              ))}
+            </View>
+          ) : hasSearched && activeQueryText.trim().length >= 3 ? (
+            <View style={[styles.statusCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Ionicons name="search-outline" size={18} color={colors.textMuted} />
+              <Text style={[styles.statusText, { color: colors.textSecondary }]}>
+                No places found. Try a broader name or set location on map.
+              </Text>
+            </View>
+          ) : null}
+
           <Pressable
-            onPress={() =>
-              router.push({
-                pathname: '/(customer)/confirm-spot',
-                params: { stage: focusedField === 'pickup' ? 'confirm_pickup' : 'confirm_drop' },
-              } as Href)
-            }
+            onPress={openMapPicker}
             style={({ pressed }) => [
               styles.mapActionRow,
               { borderBottomColor: colors.border },
@@ -191,13 +525,6 @@ export function ChooseDestinationScreen() {
               <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
             </Pressable>
           </View>
-
-          <View style={[styles.infoBox, { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder }]}>
-            <Ionicons name="information-circle-outline" size={18} color={colors.accentDark} />
-            <Text style={[styles.infoText, { color: colors.textPrimary }]}>
-              Enter pickup or destination, or tap Set Location on map to continue to vehicle selection.
-            </Text>
-          </View>
         </ScrollView>
 
         <View style={[styles.footer, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
@@ -206,8 +533,8 @@ export function ChooseDestinationScreen() {
             onPress={() => {
               if (!canContinue) {
                 openInfo(
-                  'Enter Location',
-                  'Please enter a pickup or destination address, or choose Set Location on map.',
+                  'Confirm Locations',
+                  'Please select both pickup and destination from suggestions or set them on the map.',
                 );
                 return;
               }
@@ -250,16 +577,61 @@ const styles = StyleSheet.create({
     borderWidth: 4,
     marginLeft: 2,
   },
-  connectorLine: {
-    position: 'absolute',
-    left: 20.5,
-    top: 46,
-    height: 20,
-    borderLeftWidth: 1.5,
-    borderStyle: 'dashed',
-    zIndex: 2,
+  stopBadge: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stopBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  addStopBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    alignSelf: 'flex-start',
+    paddingVertical: 2,
+  },
+  addStopText: {
+    ...typography.caption,
+    fontWeight: '700',
   },
   input: { flex: 1, ...typography.body, paddingVertical: spacing.sm },
+  statusCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radii.control,
+    borderWidth: 1,
+  },
+  statusText: {
+    flex: 1,
+    ...typography.caption,
+  },
+  suggestionsCard: {
+    borderRadius: radii.control,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  suggestionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+  },
+  suggestionBody: {
+    flex: 1,
+    gap: 2,
+  },
+  distText: {
+    ...typography.caption,
+    fontWeight: '600',
+  },
   mapActionRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -287,15 +659,6 @@ const styles = StyleSheet.create({
   },
   savedTitle: { ...typography.cardTitle },
   savedSub: { ...typography.caption },
-  infoBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radii.control,
-    borderWidth: 1,
-  },
-  infoText: { flex: 1, ...typography.caption, lineHeight: 17 },
   footer: {
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.md,

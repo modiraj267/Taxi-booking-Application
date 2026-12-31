@@ -45,7 +45,10 @@ const userSchema = new mongoose_1.Schema({
     phoneE164: { type: String },
     phoneVerifiedAt: { type: Date, default: null },
     fullName: { type: String, default: null, maxlength: 80 },
+    firstName: { type: String, default: null, maxlength: 40 },
+    lastName: { type: String, default: null, maxlength: 40 },
     email: { type: String, default: null, lowercase: true, trim: true, maxlength: 120 },
+    promoCode: { type: String, default: null, uppercase: true, trim: true, maxlength: 32 },
     roles: {
         type: [String],
         enum: constants_1.ACCOUNT_ROLES,

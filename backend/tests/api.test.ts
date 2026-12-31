@@ -35,12 +35,14 @@ describe('Simplified Express Backend (Auth to Home scope)', () => {
     const { healthRoutes } = await import('../src/routes/health.routes');
     const { authRoutes } = await import('../src/routes/auth.routes');
     const { userRoutes } = await import('../src/routes/user.routes');
+    const { mapsRoutes } = await import('../src/routes/maps.routes');
     const { adminRoutes } = await import('../src/routes/admin.routes');
 
     const mounted: Array<[string, { stack: Array<{ route?: { path: string; methods?: Record<string, boolean> } }> }]> = [
       ['/health', healthRoutes as unknown as { stack: Array<{ route?: { path: string; methods?: Record<string, boolean> } }> }],
       ['/auth', authRoutes as unknown as { stack: Array<{ route?: { path: string; methods?: Record<string, boolean> } }> }],
       ['/users', userRoutes as unknown as { stack: Array<{ route?: { path: string; methods?: Record<string, boolean> } }> }],
+      ['/maps', mapsRoutes as unknown as { stack: Array<{ route?: { path: string; methods?: Record<string, boolean> } }> }],
       ['/admin', adminRoutes as unknown as { stack: Array<{ route?: { path: string; methods?: Record<string, boolean> } }> }],
     ];
 

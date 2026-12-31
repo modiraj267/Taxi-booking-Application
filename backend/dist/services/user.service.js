@@ -5,12 +5,32 @@ const libphonenumber_js_1 = require("libphonenumber-js");
 const models_1 = require("../models");
 const errors_1 = require("../utils/errors");
 const auth_service_1 = require("./auth.service");
+function resolveNameFields(input) {
+    const first = input.firstName?.trim() ?? '';
+    const last = input.lastName?.trim() ?? '';
+    const full = (input.fullName?.trim() || [first, last].filter(Boolean).join(' ')).trim();
+    if (first || last) {
+        return { fullName: full, firstName: first || null, lastName: last || null };
+    }
+    const parts = full.split(/\s+/).filter(Boolean);
+    return {
+        fullName: full,
+        firstName: parts[0] ?? null,
+        lastName: parts.length > 1 ? parts.slice(1).join(' ') : null,
+    };
+}
 exports.userService = {
     async completeProfile(userId, appType, input) {
         const user = await models_1.UserModel.findOne({ publicId: userId });
         if (!user)
             throw (0, errors_1.notFound)('ACCOUNT_NOT_FOUND', 'User not found.');
-        user.fullName = input.fullName;
+        const names = resolveNameFields(input);
+        user.fullName = names.fullName;
+        user.firstName = names.firstName;
+        user.lastName = names.lastName;
+        if (input.promoCode !== undefined) {
+            user.promoCode = input.promoCode.trim().toUpperCase();
+        }
         let normalizedEmail;
         if (input.email !== undefined) {
             normalizedEmail = input.email.trim().toLowerCase();
@@ -44,13 +64,19 @@ exports.userService = {
         }
         user.isProfileComplete = true;
         await user.save();
+        const commonProfile = {
+            fullName: names.fullName,
+            firstName: names.firstName,
+            lastName: names.lastName,
+            ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
+            ...(input.promoCode !== undefined ? { promoCode: input.promoCode.trim().toUpperCase() } : {}),
+            isProfileComplete: true,
+        };
         if (appType === 'DRIVER') {
             await models_1.DriverModel.updateOne({ userId }, {
                 $set: {
-                    fullName: input.fullName,
-                    ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
+                    ...commonProfile,
                     ...(input.city !== undefined ? { city: input.city } : {}),
-                    isProfileComplete: true,
                 },
                 $setOnInsert: {
                     verificationStatus: 'PENDING_VERIFICATION',
@@ -60,13 +86,7 @@ exports.userService = {
             }, { upsert: true });
         }
         else {
-            await models_1.CustomerModel.updateOne({ userId }, {
-                $set: {
-                    fullName: input.fullName,
-                    ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
-                    isProfileComplete: true,
-                },
-            }, { upsert: true });
+            await models_1.CustomerModel.updateOne({ userId }, { $set: commonProfile }, { upsert: true });
         }
         return (0, auth_service_1.buildAuthUserDto)(userId, appType);
     },
@@ -74,16 +94,21 @@ exports.userService = {
         const user = await models_1.UserModel.findOne({ publicId: userId });
         if (!user)
             throw (0, errors_1.notFound)('ACCOUNT_NOT_FOUND', 'User not found.');
-        if (input.fullName !== undefined)
-            user.fullName = input.fullName;
-        if (input.email !== undefined)
-            user.email = input.email;
-        await user.save();
         const profileUpdate = {};
-        if (input.fullName !== undefined)
-            profileUpdate.fullName = input.fullName;
-        if (input.email !== undefined)
+        if (input.fullName !== undefined) {
+            const names = resolveNameFields({ fullName: input.fullName });
+            user.fullName = names.fullName;
+            user.firstName = names.firstName;
+            user.lastName = names.lastName;
+            profileUpdate.fullName = names.fullName;
+            profileUpdate.firstName = names.firstName;
+            profileUpdate.lastName = names.lastName;
+        }
+        if (input.email !== undefined) {
+            user.email = input.email;
             profileUpdate.email = input.email;
+        }
+        await user.save();
         if (appType === 'DRIVER') {
             if (input.city !== undefined)
                 profileUpdate.city = input.city;
