@@ -1,22 +1,20 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { AvailabilitySheet } from '../../components/AvailabilitySheet';
+import { rideError, ridesApi } from '../../services/api/ridesApi';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
 import { InteractiveMap } from '../../components/map/InteractiveMap';
-import { ActiveRideView, type ActiveRideData } from '../../components/ride/ActiveRideView';
-import { CancelRideSheet } from '../../components/ride/CancelRideSheet';
 import { useLazyReverseGeocodeQuery } from '../../services/api/mapsApi';
 import { useAppDispatch, useAppSelector } from '../../store';
 import { setDestination, setPickup, updateStop } from '../../store/slices/bookingDraftSlice';
 import { radii, shadows, spacing, typography } from '../../theme';
 import { useAppTheme } from '../../theme/ThemeContext';
-import { decodePolyline, type LatLng } from '../../utils/maps';
+import { type LatLng } from '../../utils/maps';
 
-type SpotStage = 'confirm_drop' | 'confirm_pickup' | 'searching_driver';
+type SpotStage = 'confirm_drop' | 'confirm_pickup';
 
 
 export function ConfirmSpotScreen() {
@@ -37,16 +35,10 @@ export function ConfirmSpotScreen() {
   const initialStage: SpotStage =
     params.stage === 'confirm_pickup'
       ? 'confirm_pickup'
-      : params.stage === 'searching_driver'
-        ? 'searching_driver'
-        : 'confirm_drop';
+      : 'confirm_drop';
 
   const [stage, setStage] = useState<SpotStage>(initialStage);
-  const [cancelOpen, setCancelOpen] = useState(false);
-  const [cancelError, setCancelError] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<{ title: string; message: string } | null>(null);
-  const pulseAnim = useRef(new Animated.Value(0.88)).current;
-
+  const [requestRide, requestState] = ridesApi.useRideActionMutation();
   const initialCoordForStage = useCallback(
     (s: SpotStage): LatLng | null => {
       if (isStopMode && stopIdx !== null) {
@@ -73,9 +65,6 @@ export function ConfirmSpotScreen() {
         if (draft.currentLocation) {
           return { lat: draft.currentLocation.lat, lng: draft.currentLocation.lng };
         }
-      }
-      if (s === 'searching_driver' && draft.pickup.lat != null && draft.pickup.lng != null) {
-        return { lat: draft.pickup.lat, lng: draft.pickup.lng };
       }
       return null;
     },
@@ -120,21 +109,6 @@ export function ConfirmSpotScreen() {
   const [waitingForPin, setWaitingForPin] = useState(false);
   const activeGeoReqRef = useRef<{ abort: () => void } | null>(null);
   const seqRef = useRef(0);
-
-  // Populated strictly from live backend dispatch response (never fabricated locally)
-  const [activeRide] = useState<ActiveRideData | null>(null);
-
-  useEffect(() => {
-    if (stage !== 'searching_driver') return;
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, { toValue: 1.08, duration: 900, useNativeDriver: true }),
-        Animated.timing(pulseAnim, { toValue: 0.88, duration: 900, useNativeDriver: true }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [stage, pulseAnim]);
 
   const cancelLookup = useCallback(() => {
     ++seqRef.current;
@@ -211,7 +185,6 @@ export function ConfirmSpotScreen() {
   };
 
   const handleMapMoveEnd = (coord: LatLng) => {
-    if (stage === 'searching_driver') return;
     setPinCoord(coord);
     resolveCoordinate(coord);
   };
@@ -226,7 +199,7 @@ export function ConfirmSpotScreen() {
     resolveCoordinate(target);
   };
 
-  const commitCurrentSpot = () => {
+  const commitCurrentSpot = async () => {
     if (!pinCoord || waitingForPin || resolvingAddress) return;
     const fallbackLabel = `${pinCoord.lat.toFixed(5)}, ${pinCoord.lng.toFixed(5)}`;
     const patch = {
@@ -261,7 +234,21 @@ export function ConfirmSpotScreen() {
       if (params.returnOnConfirm === 'back') {
         router.back();
       } else {
-        setStage('searching_driver');
+        if (requestState.isLoading) return;
+        if (draft.scheduledAtLabel || draft.paymentMethod !== 'cash') {
+          Alert.alert('Immediate cash rides only', 'Choose cash and remove the scheduled time before requesting a ride.');
+          return;
+        }
+        try {
+          await requestRide({ path: 'request', body: {
+            pickup: patch, destination: draft.destination,
+            stops: draft.stops.filter(stop => stop.label.trim()), vehicle: draft.selectedVehicle,
+          } }).unwrap();
+          dispatch(ridesApi.endpoints.rideState.initiate(undefined, { subscribe: false, forceRefetch: true }));
+          router.dismissTo('/(customer)/home' as Href);
+        } catch (error) {
+          Alert.alert('Ride request', rideError(error));
+        }
       }
     }
   };
@@ -273,30 +260,6 @@ export function ConfirmSpotScreen() {
       : stage === 'confirm_pickup'
         ? 'Confirm Pickup Spot'
         : undefined;
-
-  const handleConfirmCancel = (reason: string) => {
-    setCancelError(null);
-    setCancelOpen(false);
-    handleStageChange('confirm_pickup');
-    setSheet({
-      title: 'Draft Request Cancelled',
-      message: `Local draft cleared (${reason}). Live ride cancellation syncs once ride dispatch API is active.`,
-    });
-  };
-
-  const routeCoords = useMemo(
-    () => (draft.routeSummary?.polyline ? decodePolyline(draft.routeSummary.polyline) : []),
-    [draft.routeSummary?.polyline],
-  );
-
-  const pickupPoint =
-    typeof draft.pickup.lat === 'number' && typeof draft.pickup.lng === 'number'
-      ? { lat: draft.pickup.lat, lng: draft.pickup.lng }
-      : null;
-  const dropPoint =
-    typeof draft.destination.lat === 'number' && typeof draft.destination.lng === 'number'
-      ? { lat: draft.destination.lat, lng: draft.destination.lng }
-      : null;
 
   if (!pinCoord) {
     return (
@@ -328,19 +291,7 @@ export function ConfirmSpotScreen() {
       ) : null}
 
       <View style={styles.mapWrap}>
-        {stage === 'searching_driver' ? (
-          <InteractiveMap
-            center={pickupPoint ?? pinCoord}
-            pickup={pickupPoint}
-            destination={dropPoint}
-            stops={draft.stops
-              .filter((s): s is typeof s & { lat: number; lng: number } => typeof s.lat === 'number' && typeof s.lng === 'number')
-              .map((s) => ({ lat: s.lat, lng: s.lng }))}
-            routeCoordinates={routeCoords}
-            fitBoundsPaddingBottom={56}
-          />
-        ) : (
-          <InteractiveMap
+        <InteractiveMap
             center={pinCoord}
             zoom={16}
             currentLocation={
@@ -355,37 +306,15 @@ export function ConfirmSpotScreen() {
             errorMessage={resolveError}
             onRetry={() => resolveCoordinate(pinCoord)}
           />
-        )}
       </View>
 
       <View
         style={[
           styles.bottomSheet,
-          activeRide && styles.activeSheetReset,
           { backgroundColor: colors.surface, borderTopColor: colors.border },
         ]}
       >
-        {activeRide ? (
-          <ActiveRideView
-            ride={activeRide}
-            onPressMessage={() =>
-              router.push({
-                pathname: '/(customer)/chat',
-                params: { title: activeRide.driverName },
-              } as Href)
-            }
-            onPressCall={() =>
-              setSheet({
-                title: 'Voice Call',
-                message: 'Masked driver calling requires the telephony bridge API.',
-              })
-            }
-            onPressEditPickup={() => handleStageChange('confirm_pickup')}
-            onPressEditDrop={() => handleStageChange('confirm_drop')}
-            onPressChangePayment={() => router.push('/(customer)/payment-options' as Href)}
-            onPressCancelRide={() => setCancelOpen(true)}
-          />
-        ) : stage === 'confirm_drop' ? (
+        {stage === 'confirm_drop' ? (
           <>
             <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>
               {isStopMode ? `Select Stop ${(stopIdx ?? 0) + 1} location` : 'Select Drop location'}
@@ -416,7 +345,7 @@ export function ConfirmSpotScreen() {
               disabled={waitingForPin || resolvingAddress} onPress={commitCurrentSpot}
             />
           </>
-        ) : stage === 'confirm_pickup' ? (
+        ) : (
           <>
             <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>
               Double check pickup point
@@ -431,72 +360,10 @@ export function ConfirmSpotScreen() {
                   `Pinned at ${pinCoord.lat.toFixed(5)}, ${pinCoord.lng.toFixed(5)}`}
               </Text>
             )}
-            <CustomButton label="Confirm Pickup" disabled={waitingForPin || resolvingAddress} onPress={commitCurrentSpot} />
+            <CustomButton label={params.returnOnConfirm === 'back' ? 'Confirm Pickup' : 'Request ride now'} loading={requestState.isLoading} disabled={waitingForPin || resolvingAddress} onPress={commitCurrentSpot} />
           </>
-        ) : (
-          <View style={styles.searchingWrap}>
-            <View style={[styles.routeSummary, { backgroundColor: colors.surfaceSunken }]}>
-              <View style={[styles.carBadge, { backgroundColor: colors.surface }]}>
-                <Ionicons name="car" size={20} color={colors.accentDark} />
-              </View>
-              <View style={styles.dotsCol}>
-                <View style={[styles.dot, { backgroundColor: colors.accentDark }]} />
-                <View style={[styles.miniDash, { borderColor: colors.textMuted }]} />
-                <View style={[styles.dot, { backgroundColor: colors.error }]} />
-              </View>
-              <View style={styles.routeTextCol}>
-                <Text style={[styles.routeLineText, { color: colors.textPrimary }]} numberOfLines={1}>
-                  {draft.pickup.label.trim() || 'Selected pickup location'}
-                </Text>
-                <Text style={[styles.routeLineText, { color: colors.textSecondary }]} numberOfLines={1}>
-                  {draft.destination.label.trim() || 'Selected drop location'}
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.pulseWrap}>
-              <View style={[styles.orbitDot, styles.orbitDotLeft, { backgroundColor: colors.accentDark }]} />
-              <View style={[styles.orbitDot, styles.orbitDotRight, { backgroundColor: colors.accentDark }]} />
-              <View style={[styles.orbitDot, styles.orbitDotBottom, { backgroundColor: colors.accentDark }]} />
-              <Animated.View
-                style={[
-                  styles.pulseOuter,
-                  { backgroundColor: colors.accentSoft, transform: [{ scale: pulseAnim }] },
-                ]}
-              >
-                <View style={[styles.pulseInner, { backgroundColor: colors.accentDark }]}>
-                  <Ionicons name="location-outline" size={26} color="#FFFFFF" />
-                </View>
-              </Animated.View>
-            </View>
-
-            <Text style={[styles.findingTitle, { color: colors.textPrimary }]}>
-              Finding the perfect captain for you
-            </Text>
-            <Text style={[styles.findingSub, { color: colors.textSecondary }]}>
-              Live driver matching & verification PIN require the ride-dispatch backend API, which is not yet enabled in this phase.
-            </Text>
-
-            <Pressable onPress={() => setCancelOpen(true)} style={styles.cancelLink}>
-              <Text style={[styles.cancelText, { color: colors.error }]}>Cancel</Text>
-            </Pressable>
-          </View>
         )}
       </View>
-
-      <CancelRideSheet
-        visible={cancelOpen}
-        onClose={() => setCancelOpen(false)}
-        onConfirmCancel={handleConfirmCancel}
-        error={cancelError}
-      />
-
-      <AvailabilitySheet
-        visible={Boolean(sheet)}
-        title={sheet?.title ?? ''}
-        message={sheet?.message ?? ''}
-        onClose={() => setSheet(null)}
-      />
     </SafeAreaView>
   );
 }
@@ -548,94 +415,6 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  searchingWrap: {
-    gap: spacing.md,
-    alignItems: 'center',
-  },
-  routeSummary: {
-    width: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: radii.control,
-  },
-  carBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: radii.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dotsCol: {
-    alignItems: 'center',
-    gap: 3,
-  },
-  dot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-  },
-  miniDash: {
-    height: 14,
-    borderLeftWidth: 1.5,
-    borderStyle: 'dashed',
-  },
-  routeTextCol: {
-    flex: 1,
-    gap: 6,
-  },
-  routeLineText: {
-    ...typography.caption,
-  },
-  pulseWrap: {
-    paddingVertical: spacing.sm,
-    width: 150,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  orbitDot: {
-    position: 'absolute',
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-  },
-  orbitDotLeft: { left: 16, top: 22 },
-  orbitDotRight: { right: 14, top: 18 },
-  orbitDotBottom: { left: 48, bottom: 4 },
-  pulseOuter: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pulseInner: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  findingTitle: {
-    ...typography.heading,
-    textAlign: 'center',
-  },
-  findingSub: {
-    ...typography.caption,
-    textAlign: 'center',
-    lineHeight: 18,
-    maxWidth: 300,
-  },
-  cancelLink: {
-    paddingVertical: spacing.xs,
-    paddingHorizontal: spacing.lg,
-  },
-  cancelText: {
-    ...typography.bodyMedium,
-    fontWeight: '700',
   },
 });
 

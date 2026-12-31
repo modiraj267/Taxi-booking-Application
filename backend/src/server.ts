@@ -1,3 +1,4 @@
+import { attachDispatch } from './routes/rides.routes';
 import http from 'node:http';
 import { createApp } from './app';
 import { connectMongo, disconnectMongo } from './config/database';
@@ -12,6 +13,7 @@ async function bootstrap() {
 
   const app = createApp();
   const server = http.createServer(app);
+  const sockets = attachDispatch(server);
   server.requestTimeout = env.REQUEST_TIMEOUT_MS;
 
   try {
@@ -44,6 +46,7 @@ async function bootstrap() {
 
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'Shutting down gracefully');
+    sockets.disconnectSockets(true);
     server.close(async () => {
       await Promise.allSettled([disconnectMongo(), disconnectRedis()]);
       process.exit(0);

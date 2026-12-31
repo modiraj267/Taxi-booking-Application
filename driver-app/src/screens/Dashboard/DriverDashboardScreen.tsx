@@ -1,4 +1,4 @@
-import { DriverMap } from './DriverMap';
+import { DriverDispatch } from './DriverDispatch';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -50,8 +50,8 @@ export function DriverDashboardScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      {activeTab === 'home' ? (
-        <View style={[styles.container, { flex: 1 }]}>
+
+        <View style={[styles.container, { flex: 1, display: activeTab === 'home' ? 'flex' : 'none' }]}>
           <View style={styles.header}>
             <View style={styles.headerLeft}>
               <View style={styles.avatar}>
@@ -65,15 +65,12 @@ export function DriverDashboardScreen() {
                 </Text>
               </View>
             </View>
-            <View style={styles.statusPill}>
-              <Text style={styles.statusPillText}>Offline</Text>
-              <View style={styles.statusDot} />
-            </View>
+
           </View>
 
-          <DriverMap />
+          <DriverDispatch onRequest={() => setActiveTab('home')} />
         </View>
-      ) : activeTab === 'trips' ? (
+      {activeTab === 'home' ? null : activeTab === 'trips' ? (
         <View style={styles.centeredTab}>
           <View style={styles.emptyIconCircle}>
             <Ionicons name="time-outline" size={36} color={colors.accentDark} />

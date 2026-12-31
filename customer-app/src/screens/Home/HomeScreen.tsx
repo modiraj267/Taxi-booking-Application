@@ -1,3 +1,5 @@
+import { CustomerTrip } from './CustomerTrip';
+import { useDispatchState } from '../../services/api/ridesApi';
 import { useDeviceLocation } from '../../services/useDeviceLocation';
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -33,6 +35,23 @@ export function HomeScreen() {
   const [activeTab, setActiveTab] = useState<CustomerTabKey>('home');
   const [sheet, setSheet] = useState<{ title: string; message: string } | null>(null);
   const location = useDeviceLocation();
+  const dispatchState = useDispatchState();
+  const previousRide = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const snapshot = dispatchState.data;
+    if (!snapshot) return;
+    if (snapshot.ride) {
+      previousRide.current = snapshot.ride.id;
+    } else if (previousRide.current && previousRide.current === snapshot.last?.id) {
+      previousRide.current = undefined;
+      const status = snapshot.last.status;
+      setSheet(status === 'completed'
+        ? { title: 'Trip completed', message: 'Your ride has ended.' }
+        : status === 'expired'
+          ? { title: 'No driver accepted', message: 'Try requesting another ride.' }
+          : { title: 'Ride cancelled', message: 'You can now request another ride.' });
+    }
+  }, [dispatchState.data]);
   const [locError, setLocError] = useState<string | null>(null);
   const manualPickupRef = useRef(Boolean(draft.pickup.isManual));
 
@@ -132,7 +151,10 @@ export function HomeScreen() {
       edges={['top', 'left', 'right']}
       style={[styles.safe, { backgroundColor: colors.background }]}
     >
-      {activeTab === 'home' ? (
+      {dispatchState.data?.ride ? (
+        <CustomerTrip ride={dispatchState.data.ride} location={dispatchState.data.location}
+          offline={dispatchState.isError} refresh={() => void dispatchState.refetch()} />
+      ) : activeTab === 'home' ? (
         <>
           <RideHeader
             onPressScanQr={() =>

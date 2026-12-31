@@ -156,13 +156,28 @@ function buildMapLibreHtml(isDark: boolean, accentColor: string, initial: LatLng
         }
       });
 
-      map.on('movestart', function () {
+      // Resizing the WebView can fire move events with an unchanged center.
+      // Only invalidate a pin once its coordinates actually change.
+      function centerPoint() {
+        var c = map.getCenter();
+        return { lat: Number(c.lat.toFixed(6)), lng: Number(c.lng.toFixed(6)) };
+      }
+      var settledCenter = centerPoint();
+      var pinMoving = false;
+      map.on('move', function () {
+        if (pinMoving) return;
+        var c = centerPoint();
+        if (c.lat === settledCenter.lat && c.lng === settledCenter.lng) return;
+        pinMoving = true;
         post({ type: 'movestart' });
       });
 
       map.on('moveend', function () {
-        var c = map.getCenter();
-        post({ type: 'moveend', lat: Number(c.lat.toFixed(6)), lng: Number(c.lng.toFixed(6)) });
+        var c = centerPoint();
+        if (!pinMoving && c.lat === settledCenter.lat && c.lng === settledCenter.lng) return;
+        settledCenter = c;
+        pinMoving = false;
+        post({ type: 'moveend', lat: c.lat, lng: c.lng });
       });
 
       map.on('click', function () {

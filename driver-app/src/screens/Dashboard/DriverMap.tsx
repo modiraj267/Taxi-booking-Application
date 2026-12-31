@@ -153,8 +153,11 @@ function PinPicker({ initial, gps, cancel, confirm }: {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const request = useRef<ReturnType<typeof lookup> | undefined>(undefined);
   const generation = useRef(0);
+  const activePoint = useRef<string | undefined>(undefined);
+  const lastResult = useRef<Destination | undefined>(undefined);
 
   function invalidate() {
+    activePoint.current = undefined;
     generation.current++;
     clearTimeout(timer.current);
     request.current?.abort();
@@ -169,8 +172,16 @@ function PinPicker({ initial, gps, cancel, confirm }: {
     setFailed(undefined);
   }
 
-  function settled(point: RouteCoordinate) {
+  function settled(point: RouteCoordinate, retry = false) {
+    const key = point.lat.toFixed(6) + ',' + point.lng.toFixed(6);
+    if (!retry && key === activePoint.current) return;
     moving();
+    activePoint.current = key;
+    const previous = lastResult.current;
+    if (!retry && previous && previous.lat.toFixed(6) + ',' + previous.lng.toFixed(6) === key) {
+      setResult(previous);
+      return;
+    }
     const id = generation.current;
     timer.current = setTimeout(async () => {
       if (id !== generation.current) return;
@@ -179,12 +190,18 @@ function PinPicker({ initial, gps, cancel, confirm }: {
         request.current = pending;
         const geo = await pending.unwrap();
         if (id !== generation.current) return;
-        setResult({ ...point, title: geo.shortName || geo.address, address: geo.address });
+        const address = geo.address || geo.shortName || 'Pinned destination';
+        lastResult.current = { ...point, title: geo.shortName || address, address };
+        setResult(lastResult.current);
       } catch {
         if (id === generation.current) setFailed(point);
       }
     }, 1500);
   }
+
+  const destination = result ?? (failed && {
+    ...failed, title: 'Pinned destination', address: 'Selected map pin',
+  });
 
   return (
     <View style={styles.root}>
@@ -197,16 +214,18 @@ function PinPicker({ initial, gps, cancel, confirm }: {
       <InteractiveMap style={styles.map} center={initial} currentLocation={gps}
         fixedCenterPin="drop" onMapMoveStart={moving} onMapMoveEnd={settled} />
       <View style={styles.card}>
+        <View style={styles.addressSlot}>
         {result ? <Text numberOfLines={2} style={styles.title}>{result.address}</Text>
           : failed ? (
-            <Pressable onPress={() => settled(failed)} accessibilityRole="button">
+            <Pressable onPress={() => settled(failed, true)} accessibilityRole="button">
               <Text style={styles.title}>Address unavailable. Tap to retry.</Text>
             </Pressable>
           ) : <AddressSkeleton />}
-        <Pressable accessibilityRole="button" disabled={!result}
-          onPress={() => result && confirm(result)}
-          style={[styles.choose, !result && { opacity: 0.45 }]}>
-          <Text style={styles.title}>Use destination</Text>
+        </View>
+        <Pressable accessibilityRole="button" disabled={!destination}
+          onPress={() => destination && confirm(destination)}
+          style={[styles.choose, !destination && { opacity: 0.45 }]}>
+          <Text style={styles.title}>{gps ? 'Preview route' : 'Show on map'}</Text>
         </Pressable>
       </View>
     </View>
@@ -233,6 +252,7 @@ function AddressSkeleton() {
 }
 
 const styles = StyleSheet.create({
+  addressSlot: { height: 52, justifyContent: 'center' },
   toolbar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44 },
   line: { height: 11, borderRadius: 6, backgroundColor: colors.borderStrong },
   choose: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm,

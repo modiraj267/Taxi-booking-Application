@@ -1,3 +1,4 @@
+import { rideRoutes } from './rides.routes';
 import { Router } from 'express';
 import { adminRoutes } from './admin.routes';
 import { authRoutes } from './auth.routes';
@@ -11,6 +12,7 @@ export function buildApiRouter(): Router {
   router.use('/auth', authRoutes);
   router.use('/users', userRoutes);
   router.use('/maps', mapsRoutes);
+  router.use('/rides', rideRoutes);
   router.use('/admin', adminRoutes);
   return router;
 }
