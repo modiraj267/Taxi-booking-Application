@@ -29,7 +29,7 @@ export function CancelRideSheet({
   error?: string | null;
 }) {
   const { colors } = useAppTheme();
-  const [selectedReason, setSelectedReason] = useState<string>(CANCEL_REASONS[1]);
+  const [selectedReason, setSelectedReason] = useState<string | null>(null);
 
   return (
     <BottomSheet visible={visible} onClose={onClose}>
@@ -80,8 +80,13 @@ export function CancelRideSheet({
           <View style={styles.okWrap}>
             <CustomButton
               label="ok"
+              disabled={!selectedReason}
               loading={submitting}
-              onPress={() => onConfirmCancel(selectedReason)}
+              onPress={() => {
+                if (selectedReason && !submitting) {
+                  onConfirmCancel(selectedReason);
+                }
+              }}
             />
           </View>
         </View>

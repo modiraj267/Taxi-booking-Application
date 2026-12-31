@@ -5,12 +5,12 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { customIcons } from '../../assets/icons';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
@@ -40,7 +40,7 @@ export function MyProfileScreen() {
   const [updateProfile, { isLoading }] = useUpdateProfileMutation();
 
   const initial = splitName(user?.fullName);
-  const [editing, setEditing] = useState(true);
+  const [editing, setEditing] = useState(false);
   const [firstName, setFirstName] = useState(initial.first);
   const [lastName, setLastName] = useState(initial.last);
   const [email, setEmail] = useState(user?.email ?? '');

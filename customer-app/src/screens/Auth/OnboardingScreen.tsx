@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { CustomButton } from '../../components/CustomButton';
 import { storageService } from '../../services/storageService';
 import { useAppDispatch } from '../../store';
 import { setOnboardingSeen } from '../../store/slices/authSlice';
-import { colors, radii, shadows, spacing, typography } from '../../theme';
+import { colors, radii, spacing, typography } from '../../theme';
 
 const SLIDES = [
   {
@@ -26,41 +27,70 @@ const SLIDES = [
   },
 ] as const;
 
+function VectorCar({
+  showTaxiSign = false,
+  width = 148,
+}: {
+  showTaxiSign?: boolean;
+  width?: number;
+}) {
+  return (
+    <View style={[styles.carWrap, { width }]}>
+      {showTaxiSign ? (
+        <View style={styles.taxiRoof}>
+          <Text style={styles.taxiSign}>TAXI</Text>
+        </View>
+      ) : null}
+      <View style={styles.carCabin}>
+        <View style={styles.carWindowLeft} />
+        <View style={styles.carWindowRight} />
+      </View>
+      <View style={styles.carBody}>
+        <View style={styles.carHeadlight} />
+      </View>
+      <View style={styles.wheelsRow}>
+        <View style={styles.wheel}>
+          <View style={styles.hubcap} />
+        </View>
+        <View style={styles.wheel}>
+          <View style={styles.hubcap} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
 function SlideIllustration({ slideKey }: { slideKey: (typeof SLIDES)[number]['key'] }) {
   if (slideKey === 'request') {
     return (
       <View style={styles.sceneBox}>
-        {/* Skyline silhouettes */}
-        <View style={[styles.building, { left: 26, width: 34, height: 86 }]} />
-        <View style={[styles.building, { left: 66, width: 44, height: 112 }]} />
-        <View style={[styles.building, { right: 54, width: 42, height: 102 }]} />
-        <View style={[styles.building, { right: 16, width: 32, height: 74 }]} />
+        <View style={[styles.building, { left: 22, width: 32, height: 84 }]} />
+        <View style={[styles.building, { left: 60, width: 42, height: 110 }]} />
+        <View style={[styles.building, { right: 48, width: 40, height: 98 }]} />
+        <View style={[styles.building, { right: 12, width: 30, height: 72 }]} />
 
-        {/* Phone map frame */}
         <View style={styles.phoneFrame}>
           <View style={styles.phoneScreen}>
+            <View style={styles.phoneRoadH} />
+            <View style={styles.phoneRoadV} />
             <Ionicons name="location" size={18} color={colors.accentDark} />
           </View>
         </View>
 
-        {/* Pin & passenger badge */}
         <View style={styles.topPin}>
           <Ionicons name="location" size={26} color={colors.accentDark} />
         </View>
 
-        {/* Grounded taxi & luggage composition */}
         <View style={styles.taxiRow}>
           <View style={styles.luggage}>
-            <Ionicons name="briefcase" size={22} color={colors.textPrimary} />
+            <View style={styles.luggageHandle} />
+            <View style={styles.luggageStripe} />
           </View>
-          <View style={styles.taxiBody}>
-            <View style={styles.taxiRoof}>
-              <Text style={styles.taxiSign}>TAXI</Text>
-            </View>
-            <View style={styles.taxiChassis}>
-              <Ionicons name="car-sport" size={44} color={colors.textPrimary} />
-            </View>
+          <View style={styles.passengerStick}>
+            <View style={styles.personHead} />
+            <View style={styles.personTorso} />
           </View>
+          <VectorCar showTaxiSign width={144} />
         </View>
         <View style={styles.groundLine} />
       </View>
@@ -75,12 +105,12 @@ function SlideIllustration({ slideKey }: { slideKey: (typeof SLIDES)[number]['ke
           <Ionicons name="location" size={28} color={colors.accentDark} />
         </View>
         <View style={styles.driverCarCard}>
-          <View style={styles.driverAvatar}>
-            <Ionicons name="person" size={28} color={colors.accentDark} />
+          <View style={styles.passengerHero}>
+            <View style={styles.personHead} />
+            <View style={[styles.personTorso, { backgroundColor: colors.accentBanner, height: 34 }]} />
+            <View style={styles.personLegs} />
           </View>
-          <View style={styles.carShowcase}>
-            <Ionicons name="car" size={62} color={colors.textInverse} />
-          </View>
+          <VectorCar width={156} />
         </View>
         <View style={styles.groundLine} />
       </View>
@@ -89,17 +119,27 @@ function SlideIllustration({ slideKey }: { slideKey: (typeof SLIDES)[number]['ke
 
   return (
     <View style={styles.sceneBox}>
-      <View style={[styles.building, { left: 28, width: 36, height: 92 }]} />
-      <View style={[styles.building, { right: 28, width: 40, height: 100 }]} />
+      <View style={[styles.building, { left: 26, width: 34, height: 92 }]} />
+      <View style={[styles.building, { left: 108, width: 42, height: 112 }]} />
+      <View style={[styles.building, { right: 26, width: 38, height: 96 }]} />
       <View style={styles.servicePhone}>
-        <Ionicons name="navigate" size={24} color={colors.accentDark} />
+        <View style={styles.phoneScreen}>
+          <View style={styles.phoneRoadH} />
+          <View style={styles.phoneRoadV} />
+          <Ionicons name="location" size={16} color={colors.textPrimary} />
+        </View>
       </View>
-      <View style={styles.serviceCarPill}>
-        <Ionicons name="car-sport" size={50} color={colors.textInverse} />
+      <View style={styles.serviceCarRow}>
+        <VectorCar width={146} />
+        <View style={styles.passengerHero}>
+          <View style={styles.personHead} />
+          <View style={[styles.personTorso, { backgroundColor: colors.textPrimary, height: 30 }]} />
+          <View style={styles.personLegs} />
+        </View>
       </View>
       <View style={styles.clockChip}>
-        <Ionicons name="time" size={18} color={colors.textInverse} />
-        <Text style={styles.clockText}>24/7</Text>
+        <Ionicons name="time" size={15} color={colors.textInverse} />
+        <Text style={styles.clockText}>24 x 7</Text>
       </View>
       <View style={styles.groundLine} />
     </View>
@@ -234,27 +274,89 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accentSoft,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  phoneRoadH: {
+    position: 'absolute',
+    left: -10,
+    right: -10,
+    height: 5,
+    backgroundColor: colors.surface,
+    transform: [{ rotate: '-18deg' }],
+  },
+  phoneRoadV: {
+    position: 'absolute',
+    top: -10,
+    bottom: -10,
+    width: 5,
+    backgroundColor: colors.surface,
+    transform: [{ rotate: '16deg' }],
   },
   topPin: {
     position: 'absolute',
-    top: 26,
-    left: 106,
+    top: 24,
+    left: 104,
   },
   taxiRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    gap: 10,
+    gap: 6,
     marginBottom: 14,
   },
   luggage: {
-    width: 34,
-    height: 44,
-    borderRadius: 6,
+    width: 24,
+    height: 36,
+    borderRadius: 5,
     backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
   },
-  taxiBody: {
+  luggageHandle: {
+    position: 'absolute',
+    top: -8,
+    width: 12,
+    height: 9,
+    borderWidth: 2,
+    borderBottomWidth: 0,
+    borderColor: colors.textPrimary,
+    borderTopLeftRadius: 4,
+    borderTopRightRadius: 4,
+  },
+  luggageStripe: {
+    width: 3,
+    height: 24,
+    backgroundColor: colors.textPrimary,
+    borderRadius: 2,
+  },
+  passengerStick: {
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  passengerHero: {
+    alignItems: 'center',
+  },
+  personHead: {
+    width: 15,
+    height: 15,
+    borderRadius: 7.5,
+    backgroundColor: '#242424',
+    marginBottom: 2,
+  },
+  personTorso: {
+    width: 18,
+    height: 26,
+    borderRadius: 7,
+    backgroundColor: colors.accentDark,
+  },
+  personLegs: {
+    width: 12,
+    height: 22,
+    borderLeftWidth: 4,
+    borderRightWidth: 4,
+    borderColor: colors.accentDark,
+  },
+  carWrap: {
     alignItems: 'center',
   },
   taxiRoof: {
@@ -269,12 +371,66 @@ const styles = StyleSheet.create({
     fontSize: 8,
     fontWeight: '700',
   },
-  taxiChassis: {
+  carCabin: {
+    width: '62%',
+    height: 22,
+    backgroundColor: colors.accentDark,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 8,
+    paddingTop: 4,
+  },
+  carWindowLeft: {
+    width: '44%',
+    height: 13,
+    backgroundColor: '#242424',
+    borderTopLeftRadius: 10,
+    borderRadius: 3,
+  },
+  carWindowRight: {
+    width: '44%',
+    height: 13,
+    backgroundColor: '#242424',
+    borderTopRightRadius: 8,
+    borderRadius: 3,
+  },
+  carBody: {
+    width: '100%',
+    height: 24,
     backgroundColor: colors.accent,
-    borderRadius: 14,
-    paddingHorizontal: 18,
-    paddingVertical: 6,
-    ...shadows.card,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'flex-end',
+    paddingRight: 4,
+  },
+  carHeadlight: {
+    width: 10,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#FFF7E6',
+  },
+  wheelsRow: {
+    width: '74%',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: -10,
+  },
+  wheel: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#1E1E1E',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hubcap: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#D4D4D8',
   },
   softBlob: {
     position: 'absolute',
@@ -292,51 +448,31 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: 8,
-    marginBottom: 16,
-  },
-  driverAvatar: {
-    width: 48,
-    height: 62,
-    borderRadius: 24,
-    backgroundColor: colors.accentBanner,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: colors.surface,
-  },
-  carShowcase: {
-    backgroundColor: colors.accentDark,
-    borderRadius: 20,
-    paddingHorizontal: 24,
-    paddingVertical: 10,
-    ...shadows.button,
+    marginBottom: 14,
   },
   servicePhone: {
     position: 'absolute',
-    left: 48,
-    bottom: 26,
+    left: 38,
+    bottom: 24,
     width: 72,
     height: 112,
     borderRadius: 12,
     borderWidth: 3,
     borderColor: colors.accent,
     backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
+    padding: 5,
   },
-  serviceCarPill: {
+  serviceCarRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
     marginLeft: 32,
     marginBottom: 14,
-    backgroundColor: colors.accent,
-    borderRadius: 18,
-    paddingHorizontal: 22,
-    paddingVertical: 10,
-    ...shadows.card,
   },
   clockChip: {
     position: 'absolute',
     top: 22,
-    right: 36,
+    right: 28,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,

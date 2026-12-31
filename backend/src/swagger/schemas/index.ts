@@ -16,8 +16,11 @@ export const swaggerSchemas = {
     properties: {
       id: { type: 'string', format: 'uuid' },
       fullName: { type: 'string', nullable: true, example: 'Aarav Patel' },
+      firstName: { type: 'string', nullable: true, example: 'Aarav' },
+      lastName: { type: 'string', nullable: true, example: 'Patel' },
       maskedPhone: { type: 'string', example: '+91 ••• ••• 0001' },
       email: { type: 'string', nullable: true, example: 'aarav@example.com' },
+      promoCode: { type: 'string', nullable: true, example: 'WELCOME50' },
       isProfileComplete: { type: 'boolean', example: true },
       accountStatus: { type: 'string', enum: ['ACTIVE', 'SUSPENDED', 'BLOCKED'] },
       roles: { type: 'array', items: { type: 'string', enum: ['CUSTOMER', 'DRIVER'] } },

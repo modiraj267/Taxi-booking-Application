@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { AvailabilitySheet } from '../../components/AvailabilitySheet';
 import { CustomHeader } from '../../components/CustomHeader';
 import { EmptyState } from '../../components/EmptyState';
@@ -52,6 +53,30 @@ export function HelpSupportScreen() {
         f.question.toLowerCase().includes(q) || f.answer.toLowerCase().includes(q),
     );
   }, [query]);
+
+  const helpCenterRows = useMemo(() => {
+    const rows = [
+      {
+        label: 'Customer Service',
+        onPress: () => router.push('/(customer)/customer-service' as Href),
+      },
+      {
+        label: 'Report Safety Issue',
+        onPress: () => router.push('/(customer)/report-safety' as Href),
+      },
+      {
+        label: 'Get Ride Help',
+        onPress: () =>
+          setSheet({
+            title: 'Get Ride Help',
+            message:
+              'Trip-specific support tickets unlock after live ride history is enabled on the backend.',
+          }),
+      },
+    ];
+    const q = query.trim().toLowerCase();
+    return q ? rows.filter((r) => r.label.toLowerCase().includes(q)) : rows;
+  }, [query, router]);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
@@ -149,42 +174,30 @@ export function HelpSupportScreen() {
         </ScrollView>
       ) : (
         <ScrollView contentContainerStyle={styles.scroll}>
-          {(
-            [
-              {
-                label: 'Customer Service',
-                onPress: () => router.push('/(customer)/customer-service' as Href),
-              },
-              {
-                label: 'Report Safety Issue',
-                onPress: () => router.push('/(customer)/report-safety' as Href),
-              },
-              {
-                label: 'Get Ride Help',
-                onPress: () =>
-                  setSheet({
-                    title: 'Get Ride Help',
-                    message:
-                      'Trip-specific support tickets unlock after live ride history is enabled on the backend.',
-                  }),
-              },
-            ] as const
-          ).map((row) => (
-            <Pressable
-              key={row.label}
-              onPress={row.onPress}
-              style={({ pressed }) => [
-                styles.centerRow,
-                { backgroundColor: colors.surface, borderColor: colors.borderStrong },
-                pressed && { backgroundColor: colors.surfaceSunken },
-              ]}
-            >
-              <Text style={[styles.centerLabel, { color: colors.textPrimary }]}>{row.label}</Text>
-              <View style={[styles.chevronCircle, { borderColor: colors.textPrimary }]}>
-                <Ionicons name="chevron-forward" size={13} color={colors.textPrimary} />
-              </View>
-            </Pressable>
-          ))}
+          {helpCenterRows.length > 0 ? (
+            helpCenterRows.map((row) => (
+              <Pressable
+                key={row.label}
+                onPress={row.onPress}
+                style={({ pressed }) => [
+                  styles.centerRow,
+                  { backgroundColor: colors.surface, borderColor: colors.borderStrong },
+                  pressed && { backgroundColor: colors.surfaceSunken },
+                ]}
+              >
+                <Text style={[styles.centerLabel, { color: colors.textPrimary }]}>{row.label}</Text>
+                <View style={[styles.chevronCircle, { borderColor: colors.textPrimary }]}>
+                  <Ionicons name="chevron-forward" size={13} color={colors.textPrimary} />
+                </View>
+              </Pressable>
+            ))
+          ) : (
+            <EmptyState
+              icon="search-outline"
+              title="No matching help options"
+              message="Clear the search filter to view Customer Service, Report Safety Issue, and Get Ride Help."
+            />
+          )}
         </ScrollView>
       )}
 

@@ -5,7 +5,15 @@ export const userApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     completeProfile: builder.mutation<
       AuthUser,
-      { fullName: string; email?: string; phone?: string; city?: string }
+      {
+        fullName?: string;
+        firstName?: string;
+        lastName?: string;
+        email?: string;
+        phone?: string;
+        city?: string;
+        promoCode?: string;
+      }
     >({
       query: (body) => ({
         url: '/users/complete-profile',

@@ -7,6 +7,7 @@ import { useAppTheme } from '../theme/ThemeContext';
 export function PaymentMethodCard({
   title,
   subtitle,
+  onPressSubtitle,
   rightText,
   imageIcon,
   ionIcon,
@@ -20,6 +21,7 @@ export function PaymentMethodCard({
 }: {
   title: string;
   subtitle?: string;
+  onPressSubtitle?: () => void;
   rightText?: string;
   imageIcon?: ImageSourcePropType;
   ionIcon?: keyof typeof Ionicons.glyphMap;
@@ -65,7 +67,13 @@ export function PaymentMethodCard({
         <View style={styles.body}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>{title}</Text>
           {subtitle ? (
-            <Text style={[styles.subtitle, { color: colors.accentDark }]}>{subtitle}</Text>
+            onPressSubtitle ? (
+              <Pressable onPress={onPressSubtitle} hitSlop={6}>
+                <Text style={[styles.subtitle, { color: colors.accentDark }]}>{subtitle}</Text>
+              </Pressable>
+            ) : (
+              <Text style={[styles.subtitle, { color: colors.accentDark }]}>{subtitle}</Text>
+            )
           ) : null}
         </View>
 

@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { Provider } from 'react-redux';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { APP_TYPE, appConfig } from '../src/config/env';
 import { storageService } from '../src/services/storageService';
 import { store, useAppDispatch } from '../src/store';
@@ -112,10 +113,12 @@ function SessionBootstrap() {
 
 export default function RootLayout() {
   return (
-    <Provider store={store}>
-      <ThemeProvider>
-        <SessionBootstrap />
-      </ThemeProvider>
-    </Provider>
+    <SafeAreaProvider>
+      <Provider store={store}>
+        <ThemeProvider>
+          <SessionBootstrap />
+        </ThemeProvider>
+      </Provider>
+    </SafeAreaProvider>
   );
 }

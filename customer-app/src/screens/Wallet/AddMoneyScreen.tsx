@@ -4,12 +4,12 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  SafeAreaView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { AvailabilitySheet } from '../../components/AvailabilitySheet';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
@@ -36,7 +36,10 @@ export function AddMoneyScreen() {
             <Text style={[styles.currency, { color: colors.accentDark }]}>₹</Text>
             <TextInput
               value={amount}
-              onChangeText={(txt) => setAmount(txt.replace(/\D/g, '').slice(0, 6) || '0')}
+              onChangeText={(txt) => {
+                const digits = txt.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 6);
+                setAmount(digits || '0');
+              }}
               keyboardType="number-pad"
               style={[styles.amountInput, { color: colors.accentDark }]}
               accessibilityLabel="Top-up amount in rupees"
@@ -54,7 +57,6 @@ export function AddMoneyScreen() {
                     styles.chip,
                     {
                       backgroundColor: selected ? colors.accentDark : colors.accentSoft,
-                      borderColor: colors.accentBorder,
                     },
                   ]}
                 >
@@ -135,7 +137,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.lg,
     borderRadius: radii.pill,
-    borderWidth: 1,
     alignItems: 'center',
   },
   chipText: {

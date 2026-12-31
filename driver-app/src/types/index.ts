@@ -3,8 +3,11 @@ export type AppType = 'CUSTOMER' | 'DRIVER';
 export interface AuthUser {
   id: string;
   fullName: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
   maskedPhone: string;
   email: string | null;
+  promoCode?: string | null;
   isProfileComplete: boolean;
   accountStatus: 'ACTIVE' | 'SUSPENDED' | 'BLOCKED';
   roles: AppType[];

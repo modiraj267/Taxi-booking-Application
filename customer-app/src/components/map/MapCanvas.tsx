@@ -46,9 +46,10 @@ export function MapCanvas({
   const [size, setSize] = useState({ width: 320, height: 240 });
 
   const roadColor = isDark ? '#2B2F37' : '#FFFFFF';
-  const blockBg = isDark ? '#1D2026' : '#F2F3F5';
-  const subRoad = isDark ? 'rgba(255,255,255,0.06)' : '#E5E7EB';
-  const parkBg = isDark ? 'rgba(32, 153, 1, 0.14)' : '#E3F2E6';
+  const blockBg = isDark ? '#1D2026' : '#ECEEF1';
+  const subRoad = isDark ? 'rgba(255,255,255,0.08)' : '#F8F9FA';
+  const parkBg = isDark ? 'rgba(32, 153, 1, 0.14)' : '#DCEFE1';
+  const roadLabelColor = isDark ? 'rgba(255,255,255,0.22)' : 'rgba(90, 96, 108, 0.45)';
 
   const handlePress = (e: GestureResponderEvent) => {
     if (!interactive || !onMovePin || size.width <= 0 || size.height <= 0) return;
@@ -80,19 +81,27 @@ export function MapCanvas({
     >
       {/* Subtle architectural map grid */}
       <View style={styles.gridLayer} pointerEvents="none">
-        <View style={[styles.parkPatch, { backgroundColor: parkBg, top: '14%', left: '56%' }]} />
-        <View style={[styles.parkPatch, { backgroundColor: parkBg, bottom: '18%', left: '12%', width: 72, height: 48 }]} />
+        <View style={[styles.parkPatch, { backgroundColor: parkBg, top: '12%', left: '58%' }]} />
+        <View style={[styles.parkPatch, { backgroundColor: parkBg, bottom: '16%', left: '10%', width: 76, height: 50 }]} />
 
-        <View style={[styles.avenueH, { backgroundColor: roadColor, top: '22%', transform: [{ rotate: '-10deg' }] }]} />
-        <View style={[styles.avenueH, { backgroundColor: roadColor, top: '48%', height: 14, transform: [{ rotate: '-10deg' }] }]} />
-        <View style={[styles.avenueH, { backgroundColor: roadColor, top: '74%', transform: [{ rotate: '-10deg' }] }]} />
+        <View style={[styles.avenueH, { backgroundColor: roadColor, top: '18%', transform: [{ rotate: '-18deg' }] }]} />
+        <View style={[styles.avenueH, { backgroundColor: roadColor, top: '42%', height: 14, transform: [{ rotate: '-18deg' }] }]} />
+        <View style={[styles.avenueH, { backgroundColor: roadColor, top: '68%', transform: [{ rotate: '-18deg' }] }]} />
 
-        <View style={[styles.avenueV, { backgroundColor: roadColor, left: '24%', transform: [{ rotate: '14deg' }] }]} />
-        <View style={[styles.avenueV, { backgroundColor: roadColor, left: '54%', width: 14, transform: [{ rotate: '14deg' }] }]} />
-        <View style={[styles.avenueV, { backgroundColor: roadColor, left: '80%', transform: [{ rotate: '14deg' }] }]} />
+        <View style={[styles.avenueV, { backgroundColor: roadColor, left: '22%', transform: [{ rotate: '22deg' }] }]} />
+        <View style={[styles.avenueV, { backgroundColor: roadColor, left: '54%', width: 15, transform: [{ rotate: '22deg' }] }]} />
+        <View style={[styles.avenueV, { backgroundColor: roadColor, left: '82%', transform: [{ rotate: '22deg' }] }]} />
 
-        <View style={[styles.streetLine, { backgroundColor: subRoad, top: '35%' }]} />
-        <View style={[styles.streetLine, { backgroundColor: subRoad, top: '62%' }]} />
+        <View style={[styles.streetLine, { backgroundColor: subRoad, top: '30%', transform: [{ rotate: '-18deg' }] }]} />
+        <View style={[styles.streetLine, { backgroundColor: subRoad, top: '56%', transform: [{ rotate: '-18deg' }] }]} />
+        <View style={[styles.streetLine, { backgroundColor: subRoad, top: '82%', transform: [{ rotate: '-18deg' }] }]} />
+
+        <Text style={[styles.roadLabel, { color: roadLabelColor, top: '26%', left: '30%', transform: [{ rotate: '22deg' }] }]}>
+          AB Road
+        </Text>
+        <Text style={[styles.roadLabel, { color: roadLabelColor, top: '54%', left: '56%', transform: [{ rotate: '-18deg' }] }]}>
+          Vishnupuri Ave
+        </Text>
       </View>
 
       {/* Route polyline */}
@@ -228,9 +237,15 @@ const styles = StyleSheet.create({
   },
   streetLine: {
     position: 'absolute',
-    left: 0,
-    right: 0,
-    height: 2,
+    left: -30,
+    right: -30,
+    height: 5,
+  },
+  roadLabel: {
+    position: 'absolute',
+    fontSize: 10,
+    fontWeight: '600',
+    letterSpacing: 0.4,
   },
   routeLine: {
     position: 'absolute',

@@ -9,7 +9,10 @@ import {
 export interface IDriverProfile extends Document {
   userId: string;
   fullName: string | null;
+  firstName: string | null;
+  lastName: string | null;
   email: string | null;
+  promoCode: string | null;
   city: string | null;
   isProfileComplete: boolean;
   verificationStatus: DriverVerificationStatus;
@@ -35,7 +38,10 @@ const driverSchema = new Schema<IDriverProfile>(
   {
     userId: { type: String, required: true, unique: true, index: true },
     fullName: { type: String, default: null, maxlength: 80 },
+    firstName: { type: String, default: null, maxlength: 40 },
+    lastName: { type: String, default: null, maxlength: 40 },
     email: { type: String, default: null, lowercase: true, trim: true, maxlength: 120 },
+    promoCode: { type: String, default: null, uppercase: true, trim: true, maxlength: 32 },
     city: { type: String, default: null, maxlength: 60 },
     isProfileComplete: { type: Boolean, default: false },
     // Driver KYC/verification is a future phase; applicants never receive operational rights here.

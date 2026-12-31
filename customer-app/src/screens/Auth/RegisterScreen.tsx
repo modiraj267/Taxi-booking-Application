@@ -1,5 +1,5 @@
-import { LoginScreen } from './LoginScreen';
+import { CompleteProfileScreen } from './CompleteProfileScreen';
 
 export function RegisterScreen() {
-  return <LoginScreen intent="REGISTER" />;
+  return <CompleteProfileScreen mode="REGISTER" />;
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { radii, spacing, typography } from '../../theme';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { radii, shadows, spacing, typography } from '../../theme';
 import { useAppTheme } from '../../theme/ThemeContext';
 import { EmptyState } from '../EmptyState';
 import { RideCard, type RideCardData } from '../RideCard';
@@ -36,18 +36,13 @@ export function TripsTab() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View
-        style={[
-          styles.header,
-          { backgroundColor: colors.surface, borderBottomColor: colors.border },
-        ]}
-      >
+      <View style={[styles.header, { backgroundColor: colors.surface }]}>
         <Text style={[styles.title, { color: colors.textPrimary }]} accessibilityRole="header">
           {activeConfig.headerTitle}
         </Text>
       </View>
 
-      <View style={[styles.segmentWrap, { backgroundColor: colors.surfaceSunken }]}>
+      <View style={[styles.segmentWrap, { backgroundColor: colors.surfaceSunken }, shadows.card]}>
         {FILTERS.map((f) => {
           const active = filter === f.key;
           return (
@@ -73,11 +68,13 @@ export function TripsTab() {
       </View>
 
       {rides.length > 0 ? (
-        <View style={styles.list}>
-          {rides.map((ride) => (
-            <RideCard key={ride.id} ride={ride} />
-          ))}
-        </View>
+        <FlatList
+          data={rides}
+          keyExtractor={(ride) => ride.id}
+          renderItem={({ item }) => <RideCard ride={item} />}
+          contentContainerStyle={styles.list}
+          showsVerticalScrollIndicator={false}
+        />
       ) : (
         <EmptyState
           icon={
@@ -107,7 +104,7 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    ...shadows.header,
   },
   title: {
     ...typography.screenTitle,

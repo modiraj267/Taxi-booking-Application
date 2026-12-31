@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { customIcons } from '../../assets/icons';
 import { useAppSelector } from '../../store';
-import { radii, spacing, typography } from '../../theme';
+import { radii, shadows, spacing, typography } from '../../theme';
 import { useAppTheme } from '../../theme/ThemeContext';
 import { AccountMenuItem } from '../AccountMenuItem';
 import { ConfirmationModal } from '../ConfirmationModal';
@@ -28,12 +28,7 @@ export function AccountTab({
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
-      <View
-        style={[
-          styles.header,
-          { backgroundColor: colors.surface, borderBottomColor: colors.border },
-        ]}
-      >
+      <View style={[styles.header, { backgroundColor: colors.surface }]}>
         <Text style={[styles.headerTitle, { color: colors.textPrimary }]} accessibilityRole="header">
           Account
         </Text>
@@ -77,25 +72,6 @@ export function AccountTab({
             <Text style={[styles.editText, { color: colors.accentDark }]}>Edit</Text>
             <Ionicons name="pencil" size={14} color={colors.accentDark} />
           </Pressable>
-        </View>
-
-        <View
-          style={[
-            styles.themeCard,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
-          <View style={styles.rowLeft}>
-            <Ionicons name={isDark ? 'moon' : 'sunny-outline'} size={20} color={colors.accentDark} />
-            <Text style={[styles.rowLabel, { color: colors.textPrimary }]}>Dark Mode</Text>
-          </View>
-          <Switch
-            value={isDark}
-            onValueChange={toggleTheme}
-            trackColor={{ false: colors.borderStrong, true: colors.accentDark }}
-            thumbColor="#FFFFFF"
-            accessibilityLabel="Toggle dark mode"
-          />
         </View>
 
         <View style={styles.menuList}>
@@ -152,6 +128,25 @@ export function AccountTab({
           />
         </View>
 
+        <View
+          style={[
+            styles.themeCard,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <View style={styles.rowLeft}>
+            <Ionicons name={isDark ? 'moon' : 'sunny-outline'} size={20} color={colors.accentDark} />
+            <Text style={[styles.rowLabel, { color: colors.textPrimary }]}>Dark Mode</Text>
+          </View>
+          <Switch
+            value={isDark}
+            onValueChange={toggleTheme}
+            trackColor={{ false: colors.borderStrong, true: colors.accentDark }}
+            thumbColor="#FFFFFF"
+            accessibilityLabel="Toggle dark mode"
+          />
+        </View>
+
         <Pressable
           onPress={() => setLogoutModalOpen(true)}
           accessibilityRole="button"
@@ -187,7 +182,7 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    ...shadows.header,
   },
   headerTitle: { ...typography.screenTitle },
   scroll: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxxl },

@@ -7,7 +7,7 @@ Status Legend: `Pending` | `In progress` | `Implemented` | `Functionally tested`
 - [x] Copy 9 custom icons to `customer-app/src/assets/icons/` — `Implemented`
 - [x] `UI_UX_AUDIT.md` complete mapping — `Implemented`
 - [x] Design tokens (`customer-app/src/theme/index.ts`) — `Implemented`
-- [x] Reusable components (`BottomTabBar`, `CustomHeader`, `CustomButton`, `CustomInput`, `SearchInput`, `ProfileAvatar`, `AccountMenuItem`, `StatusBadge`, `ConfirmationModal`, `EmptyState`, `LoadingState`, `SkeletonLoader`, `BottomSheet`, `LegalContent`, `MapCanvas`, `MapMarker`, `RideCard`, `VehicleCard`, `LocationCard`, `PaymentMethodCard`, `NotificationCard`, `WalletTransactionItem`, `CancelRideSheet`) — `Implemented`
+- [x] Reusable components (`BottomTabBar`, `CustomHeader`, `CustomButton`, `CustomInput`, `SearchInput`, `ProfileAvatar`, `AccountMenuItem`, `StatusBadge`, `ConfirmationModal`, `EmptyState`, `LoadingState`, `SkeletonLoader`, `BottomSheet`, `LegalContent`, `MapCanvas`, `MapMarker`, `RideCard`, `VehicleCard`, `LocationCard`, `PaymentMethodCard`, `NotificationCard`, `WalletTransactionItem`, `CancelRideSheet`, `ActiveRideView`) — `Implemented`
 
 ## Phase C — Modules 1–16
 - [x] **Module 1 — Onboarding** (`Onboard screen 1/2/3.jpg`) — `Implemented`
@@ -15,7 +15,7 @@ Status Legend: `Pending` | `In progress` | `Implemented` | `Functionally tested`
 - [x] **Module 3 — Customer Home Screen** (`Home.jpg`) — `Implemented`
 - [x] **Module 4 — Ride History** (`Upcoming Ride.jpg`, `Cancle Ride.jpg`, `Cancle Ride-1.jpg`) — `Implemented`
 - [x] **Module 5 — Destination & Ride Selection** (`Ride.jpg`, `Ride-1.jpg`, `Choose a RIDE.jpg`, `Choose a RIDE-1.jpg`) — `Implemented`
-- [x] **Module 6 — Pickup & Drop-Off Confirmation** (`Conform Drop Spot.jpg`, `Conform Pickup Spot.jpg`, `-1`, `-2`) — `Implemented` *(active-driver state awaits ride dispatch API)*
+- [x] **Module 6 — Pickup & Drop-Off Confirmation** (`Conform Drop Spot.jpg`, `Conform Pickup Spot.jpg`, `-1`, `-2`) — `Implemented` *(including `ActiveRideView` guarded strictly by real backend `activeRide` state)*
 - [x] **Module 7 — Saved Locations & Address Management** (`My Saved Locations.jpg`, `Add New Address.jpg`, `Confirm Address.jpg`) — `Implemented` *(persistence awaits saved-addresses API)*
 - [x] **Module 8 — Ride Cancellation** (`Cancel ride.jpg`) — `Implemented`
 - [x] **Module 9 — Account & Profile** (`Account.jpg`, `My PROFILE.jpg`, `Frame 26085753.png`) — `Functionally tested` *(typechecked + wired to `PATCH /users/me`)*
@@ -28,7 +28,7 @@ Status Legend: `Pending` | `In progress` | `Implemented` | `Functionally tested`
 - [x] **Module 16 — Legal Screens** (`Terms & Conditions.jpg`, `Privacy Policy.jpg`) — `Implemented`
 
 ## Phase E–H — Responsiveness, Verification & Final Report
-- [x] Responsive Flexbox, `SafeAreaView`, `KeyboardAvoidingView`, and `ScrollView` / `FlatList` layouts across all screens — `Implemented`
-- [x] TypeScript (`customer-app`, `driver-app`, `backend`), backend Vitest suite, and Android Metro bundle export — `Functionally tested`
+- [x] Responsive Flexbox, `SafeAreaProvider` / `react-native-safe-area-context`, `KeyboardAvoidingView`, and `ScrollView` / `FlatList` layouts across all screens — `Implemented`
+- [x] TypeScript (`customer-app`, `driver-app`, `backend`), backend Vitest suite (`17/17`), and Android Metro bundle export (`1442` modules, `55` assets) — `Functionally tested`
 - [ ] Live emulator / physical device visual screenshot comparison (`adb devices` returned no attached device) — `Blocked`
 - [x] `UI_UX_FINAL_REPORT.md` — `Implemented`

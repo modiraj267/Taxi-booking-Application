@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { customIcons } from '../../assets/icons';
 import { AvailabilitySheet } from '../../components/AvailabilitySheet';
 import { CustomButton } from '../../components/CustomButton';
@@ -98,15 +99,13 @@ export function PaymentOptionsScreen() {
           <PaymentMethodCard
             title="Ride Wallet"
             subtitle="ADD MONEY"
+            onPressSubtitle={() => router.push('/(customer)/add-money' as Href)}
             rightText="₹ 0.00"
             imageIcon={customIcons.wallet}
             iconBg={colors.accentSoft}
             iconColor={colors.accentDark}
             selected={selected === 'wallet'}
-            onPress={() => {
-              setSelected('wallet');
-              router.push('/(customer)/add-money' as Href);
-            }}
+            onPress={() => setSelected('wallet')}
           />
 
           <PaymentMethodCard
@@ -171,10 +170,18 @@ export function PaymentOptionsScreen() {
       <View style={[styles.footer, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
         {params.amount ? (
           <View style={styles.footerSplit}>
-            <View>
+            <Pressable
+              onPress={() =>
+                setSheet({
+                  title: 'Fare Summary',
+                  message: `Base fare: ₹ ${params.amount}. Detailed tax and distance breakdown populates once the pricing API is active.`,
+                })
+              }
+              hitSlop={8}
+            >
               <Text style={[styles.footerAmount, { color: colors.textPrimary }]}>₹ {params.amount}</Text>
               <Text style={[styles.footerSub, { color: colors.textSecondary }]}>View Details</Text>
-            </View>
+            </Pressable>
             <View style={{ flex: 1 }}>
               <CustomButton label="Confirm" onPress={handleConfirm} />
             </View>

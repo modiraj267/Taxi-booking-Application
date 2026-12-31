@@ -4,7 +4,10 @@ import { ACCOUNT_STATUSES, type AccountStatus } from '../constants';
 export interface ICustomerProfile extends Document {
   userId: string;
   fullName: string | null;
+  firstName: string | null;
+  lastName: string | null;
   email: string | null;
+  promoCode: string | null;
   isProfileComplete: boolean;
   accountStatus: AccountStatus;
   blockReason: string | null;
@@ -26,7 +29,10 @@ const customerSchema = new Schema<ICustomerProfile>(
   {
     userId: { type: String, required: true, unique: true, index: true },
     fullName: { type: String, default: null, maxlength: 80 },
+    firstName: { type: String, default: null, maxlength: 40 },
+    lastName: { type: String, default: null, maxlength: 40 },
     email: { type: String, default: null, lowercase: true, trim: true, maxlength: 120 },
+    promoCode: { type: String, default: null, uppercase: true, trim: true, maxlength: 32 },
     isProfileComplete: { type: Boolean, default: false },
     accountStatus: { type: String, enum: ACCOUNT_STATUSES, default: 'ACTIVE', index: true },
     blockReason: { type: String, default: null, maxlength: 500 },

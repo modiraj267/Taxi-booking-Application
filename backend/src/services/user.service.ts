@@ -4,16 +4,49 @@ import { CustomerModel, DriverModel, UserModel } from '../models';
 import { badRequest, conflict, notFound } from '../utils/errors';
 import { buildAuthUserDto } from './auth.service';
 
+function resolveNameFields(input: {
+  fullName?: string;
+  firstName?: string;
+  lastName?: string;
+}): { fullName: string; firstName: string | null; lastName: string | null } {
+  const first = input.firstName?.trim() ?? '';
+  const last = input.lastName?.trim() ?? '';
+  const full = (input.fullName?.trim() || [first, last].filter(Boolean).join(' ')).trim();
+  if (first || last) {
+    return { fullName: full, firstName: first || null, lastName: last || null };
+  }
+  const parts = full.split(/\s+/).filter(Boolean);
+  return {
+    fullName: full,
+    firstName: parts[0] ?? null,
+    lastName: parts.length > 1 ? parts.slice(1).join(' ') : null,
+  };
+}
+
 export const userService = {
   async completeProfile(
     userId: string,
     appType: AppType,
-    input: { fullName: string; email?: string; phone?: string; city?: string },
+    input: {
+      fullName?: string;
+      firstName?: string;
+      lastName?: string;
+      email?: string;
+      phone?: string;
+      city?: string;
+      promoCode?: string;
+    },
   ) {
     const user = await UserModel.findOne({ publicId: userId });
     if (!user) throw notFound('ACCOUNT_NOT_FOUND', 'User not found.');
 
-    user.fullName = input.fullName;
+    const names = resolveNameFields(input);
+    user.fullName = names.fullName;
+    user.firstName = names.firstName;
+    user.lastName = names.lastName;
+    if (input.promoCode !== undefined) {
+      user.promoCode = input.promoCode.trim().toUpperCase();
+    }
 
     let normalizedEmail: string | undefined;
     if (input.email !== undefined) {
@@ -51,15 +84,22 @@ export const userService = {
     user.isProfileComplete = true;
     await user.save();
 
+    const commonProfile = {
+      fullName: names.fullName,
+      firstName: names.firstName,
+      lastName: names.lastName,
+      ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
+      ...(input.promoCode !== undefined ? { promoCode: input.promoCode.trim().toUpperCase() } : {}),
+      isProfileComplete: true,
+    };
+
     if (appType === 'DRIVER') {
       await DriverModel.updateOne(
         { userId },
         {
           $set: {
-            fullName: input.fullName,
-            ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
+            ...commonProfile,
             ...(input.city !== undefined ? { city: input.city } : {}),
-            isProfileComplete: true,
           },
           $setOnInsert: {
             verificationStatus: 'PENDING_VERIFICATION',
@@ -72,13 +112,7 @@ export const userService = {
     } else {
       await CustomerModel.updateOne(
         { userId },
-        {
-          $set: {
-            fullName: input.fullName,
-            ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
-            isProfileComplete: true,
-          },
-        },
+        { $set: commonProfile },
         { upsert: true },
       );
     }
@@ -94,13 +128,21 @@ export const userService = {
     const user = await UserModel.findOne({ publicId: userId });
     if (!user) throw notFound('ACCOUNT_NOT_FOUND', 'User not found.');
 
-    if (input.fullName !== undefined) user.fullName = input.fullName;
-    if (input.email !== undefined) user.email = input.email;
-    await user.save();
-
     const profileUpdate: Record<string, unknown> = {};
-    if (input.fullName !== undefined) profileUpdate.fullName = input.fullName;
-    if (input.email !== undefined) profileUpdate.email = input.email;
+    if (input.fullName !== undefined) {
+      const names = resolveNameFields({ fullName: input.fullName });
+      user.fullName = names.fullName;
+      user.firstName = names.firstName;
+      user.lastName = names.lastName;
+      profileUpdate.fullName = names.fullName;
+      profileUpdate.firstName = names.firstName;
+      profileUpdate.lastName = names.lastName;
+    }
+    if (input.email !== undefined) {
+      user.email = input.email;
+      profileUpdate.email = input.email;
+    }
+    await user.save();
 
     if (appType === 'DRIVER') {
       if (input.city !== undefined) profileUpdate.city = input.city;

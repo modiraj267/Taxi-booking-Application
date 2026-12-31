@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
-import { SafeAreaView, ScrollView, StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { CustomHeader } from '../../components/CustomHeader';
 import { EmptyState } from '../../components/EmptyState';
 import { WalletTransactionItem } from '../../components/WalletTransactionItem';

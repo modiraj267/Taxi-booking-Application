@@ -1,36 +1,57 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Redirect, useRouter } from 'expo-router';
+import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
 import { ErrorState } from '../../components/ErrorState';
 import { OTPInput } from '../../components/OTPInput';
 import { useResendOtpMutation, useVerifyOtpMutation } from '../../services/api/authApi';
+import { useCompleteProfileMutation } from '../../services/api/userApi';
 import { storageService } from '../../services/storageService';
 import { useAppDispatch, useAppSelector } from '../../store';
-import { setAuthenticated, setPendingChallenge, type PendingChallenge } from '../../store/slices/authSlice';
+import {
+  setAuthenticated,
+  setPendingChallenge,
+  setPendingRegistration,
+  setRegistrationError,
+  updateUser,
+  type PendingChallenge,
+} from '../../store/slices/authSlice';
 import { colors, spacing, typography } from '../../theme';
+
+function formatDisplayTarget(target: string, fallback: string): string {
+  const parsed = parsePhoneNumberFromString(target);
+  return parsed ? parsed.formatInternational() : fallback;
+}
 
 export function OTPScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const { pendingChallenge: pending, status, user, restrictionMessage } = useAppSelector((s) => s.auth);
+  const {
+    pendingChallenge: pending,
+    pendingRegistration,
+    status,
+    user,
+    restrictionMessage,
+  } = useAppSelector((s) => s.auth);
   const [otp, setOtp] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(60);
+  const [submitting, setSubmitting] = useState(false);
 
   const [verifyOtp, { isLoading: verifying }] = useVerifyOtpMutation();
   const [resendOtp, { isLoading: resending }] = useResendOtpMutation();
+  const [completeProfile, { isLoading: savingProfile }] = useCompleteProfileMutation();
 
   useEffect(() => {
     if (!pending) return;
@@ -42,23 +63,19 @@ export function OTPScreen() {
     return () => clearInterval(t);
   }, [pending]);
 
-  if (status === 'authenticated' && user) {
+  if (status === 'authenticated' && user && !submitting && !pendingRegistration) {
     const target = user.isProfileComplete ? '/(customer)/home' : '/(auth)/complete-profile';
-    console.log('[customer-app][Step 2] Authenticated -> redirecting to', target);
     return <Redirect href={target} />;
   }
 
   if (!pending && restrictionMessage) {
-    console.log('[customer-app][Step 2] Account restricted -> redirecting to /(auth)/login:', restrictionMessage);
     return <Redirect href="/(auth)/login" />;
   }
 
   if (!pending) {
-    console.log('[customer-app][Step 2] No pending challenge found -> showing session expired screen');
     return (
       <SafeAreaView style={styles.safe}>
         <CustomHeader
-          elevated
           title="Enter OTP"
           onBack={() => {
             void storageService.clearPendingChallenge();
@@ -66,7 +83,7 @@ export function OTPScreen() {
           }}
         />
         <View style={styles.emptyWrap}>
-          <ErrorState message="Your verification session has expired. Please enter your email or mobile number again." />
+          <ErrorState message="Your verification session has expired. Please enter your mobile number again." />
           <CustomButton
             label="Back to Login"
             onPress={() => {
@@ -79,36 +96,52 @@ export function OTPScreen() {
     );
   }
 
+  const displayPhone = formatDisplayTarget(pending.target, pending.maskedTarget);
+
   const handleVerify = async () => {
     setError(null);
     if (otp.length !== 6) {
       setError('Enter all 6 digits of your verification code.');
       return;
     }
+    setSubmitting(true);
     try {
-      console.log('[customer-app][Step 2] Verifying OTP:', {
-        challengeId: pending.challengeId,
-        channel: pending.channel,
-      });
       const res = await verifyOtp({ challengeId: pending.challengeId, otp }).unwrap();
-      console.log('[customer-app][Step 2] verifyOtp success:', {
-        userId: res.user.id,
-        email: res.user.email,
-        maskedPhone: res.user.maskedPhone,
-        isProfileComplete: res.user.isProfileComplete,
-      });
       await storageService.saveTokens(res.accessToken, res.refreshToken);
       await storageService.clearPendingChallenge();
       dispatch(setAuthenticated({ user: res.user, accessToken: res.accessToken }));
-      const nextRoute = res.user.isProfileComplete ? '/(customer)/home' : '/(auth)/complete-profile';
-      console.log('[customer-app][Step 2] Navigating ->', nextRoute);
-      router.replace(nextRoute);
+
+      if (pendingRegistration && !res.user.isProfileComplete) {
+        try {
+          const updated = await completeProfile({
+            fullName: pendingRegistration.fullName,
+            firstName: pendingRegistration.firstName,
+            lastName: pendingRegistration.lastName,
+            email: pendingRegistration.email,
+            ...(pendingRegistration.promoCode ? { promoCode: pendingRegistration.promoCode } : {}),
+          }).unwrap();
+          dispatch(updateUser(updated));
+          dispatch(setPendingRegistration(null));
+          dispatch(setRegistrationError(null));
+          router.replace('/(customer)/home');
+        } catch (regErr) {
+          const regMsg =
+            (regErr as { data?: { message?: string } })?.data?.message ??
+            'Could not complete registration. Please check your details.';
+          dispatch(setRegistrationError(regMsg));
+          router.replace('/(auth)/complete-profile');
+        }
+        return;
+      }
+
+      dispatch(setPendingRegistration(null));
+      router.replace(res.user.isProfileComplete ? '/(customer)/home' : '/(auth)/complete-profile');
     } catch (e) {
       const msg =
         (e as { data?: { message?: string } })?.data?.message ??
         'Verification failed. Check the code and try again.';
-      console.log('[customer-app][Step 2] verifyOtp failed:', msg);
       setError(msg);
+      setSubmitting(false);
     }
   };
 
@@ -116,10 +149,6 @@ export function OTPScreen() {
     if (secondsLeft > 0 || resending) return;
     setError(null);
     try {
-      console.log('[customer-app][Step 2] Resending OTP:', {
-        challengeId: pending.challengeId,
-        channel: pending.channel,
-      });
       const res = await resendOtp({ challengeId: pending.challengeId }).unwrap();
       const updatedChallenge: PendingChallenge = {
         ...pending,
@@ -131,10 +160,8 @@ export function OTPScreen() {
       await storageService.savePendingChallenge(updatedChallenge);
       dispatch(setPendingChallenge(updatedChallenge));
       setOtp('');
-      console.log('[customer-app][Step 2] Resend OTP success:', { challengeId: res.challengeId });
     } catch (e) {
       const msg = (e as { data?: { message?: string } })?.data?.message ?? 'Unable to resend code right now.';
-      console.log('[customer-app][Step 2] Resend OTP failed:', msg);
       setError(msg);
     }
   };
@@ -142,25 +169,13 @@ export function OTPScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
-        <CustomHeader elevated onBack={() => router.back()} />
+        <CustomHeader onBack={() => router.back()} />
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <View style={styles.emblemOuter}>
-            <View style={styles.emblemInner}>
-              <Ionicons name="chatbox-ellipses-outline" size={30} color={colors.accentDark} />
-            </View>
-          </View>
-
           <View style={styles.headingWrap}>
             <Text style={styles.title}>Enter OTP</Text>
-            <Text style={styles.subtitle}>
-              {pending.deliveryMode === 'CONSOLE'
-                ? 'OTP printed in backend terminal console.log.'
-                : pending.channel === 'PHONE'
-                  ? 'Enter OTP received on your mobile number'
-                  : 'Enter the 6-digit OTP sent to your email'}
-            </Text>
+            <Text style={styles.subtitle}>Enter OTP Received On Your Mobile Number</Text>
             <View style={styles.phoneRow}>
-              <Text style={styles.phoneText}>{pending.maskedTarget}</Text>
+              <Text style={styles.phoneText}>{displayPhone}</Text>
               <Pressable onPress={() => router.back()} hitSlop={8}>
                 <Text style={styles.editText}>Edit</Text>
               </Pressable>
@@ -187,12 +202,19 @@ export function OTPScreen() {
                     : 'Resend OTP'}
               </Text>
             </Pressable>
+            {pending.deliveryMode === 'CONSOLE' ? (
+              <Text style={styles.devHint}>Dev mode: check backend terminal for your 6-digit OTP.</Text>
+            ) : null}
+          </View>
+
+          <View style={styles.btnWrap}>
+            <CustomButton
+              label="Continue"
+              onPress={() => void handleVerify()}
+              loading={verifying || savingProfile || submitting}
+            />
           </View>
         </ScrollView>
-
-        <View style={styles.footer}>
-          <CustomButton label="Continue" onPress={() => void handleVerify()} loading={verifying} />
-        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -209,47 +231,25 @@ const styles = StyleSheet.create({
   },
   scroll: {
     paddingHorizontal: spacing.xl,
-    paddingTop: spacing.xxl,
+    paddingTop: spacing.xl,
     paddingBottom: spacing.xxl,
-    gap: spacing.xl,
+    gap: spacing.xxl,
   },
-  emblemOuter: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    backgroundColor: colors.accentDark,
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'center',
-  },
-  emblemInner: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headingWrap: { alignItems: 'center', gap: spacing.xs },
-  title: { ...typography.title, fontSize: 20, fontWeight: '700', color: colors.textPrimary },
-  subtitle: { ...typography.caption, fontSize: 12, color: colors.textSecondary, textAlign: 'center' },
+  headingWrap: { alignItems: 'center', gap: spacing.xs, marginTop: spacing.sm },
+  title: { ...typography.title, fontSize: 22, fontWeight: '700', color: colors.textPrimary },
+  subtitle: { ...typography.caption, fontSize: 13, color: colors.textSecondary, textAlign: 'center' },
   phoneRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.md,
-    marginTop: 4,
+    marginTop: 6,
   },
-  phoneText: { fontSize: 14, fontWeight: '600', color: colors.textPrimary },
+  phoneText: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
   editText: { fontSize: 14, fontWeight: '600', color: colors.accentDark },
-  resendWrap: { alignItems: 'center' },
-  resendText: { fontSize: 12, fontWeight: '600', color: colors.accentDark },
+  resendWrap: { alignItems: 'center', gap: spacing.xs },
+  resendText: { fontSize: 13, fontWeight: '600', color: colors.accentDark },
   resendMuted: { color: colors.textMuted },
-  footer: {
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.md,
-    backgroundColor: colors.surfaceSunken,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-  },
+  devHint: { fontSize: 11, color: colors.textMuted, textAlign: 'center' },
+  btnWrap: { marginTop: spacing.sm },
 });

@@ -27,7 +27,7 @@ export function RideCard({ ride }: { ride: RideCardData }) {
     >
       {ride.status === 'scheduled' ? (
         <>
-          <View style={styles.topRow}>
+          <View style={[styles.topRow, styles.scheduledTop, { borderBottomColor: colors.border }]}>
             <StatusBadge label="RIDE SCHEDULED" tone="success" />
             {ride.vehicleNumber ? (
               <Text style={[styles.plateText, { color: colors.textSecondary }]}>
@@ -113,6 +113,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
     paddingBottom: spacing.xs,
+  },
+  scheduledTop: {
+    paddingBottom: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   scheduleRow: {
     paddingHorizontal: spacing.lg,

@@ -3,6 +3,28 @@ import { Image, Pressable, StyleSheet, Text, View, type ImageSourcePropType } fr
 import { radii, shadows, spacing, typography } from '../theme';
 import { useAppTheme } from '../theme/ThemeContext';
 
+function YellowCarGraphic() {
+  return (
+    <View style={styles.carWrap}>
+      <View style={styles.carCabin}>
+        <View style={styles.carWinLeft} />
+        <View style={styles.carWinRight} />
+      </View>
+      <View style={styles.carBody}>
+        <View style={styles.carLight} />
+      </View>
+      <View style={styles.carWheels}>
+        <View style={styles.carWheel}>
+          <View style={styles.carRim} />
+        </View>
+        <View style={styles.carWheel}>
+          <View style={styles.carRim} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
 export function VehicleCard({
   title,
   seatsLabel,
@@ -10,7 +32,6 @@ export function VehicleCard({
   etaLabel,
   selected,
   imageSource,
-  fallbackIcon = 'car',
   onPress,
 }: {
   title: string;
@@ -70,11 +91,7 @@ export function VehicleCard({
         {imageSource ? (
           <Image source={imageSource} style={styles.artImg} resizeMode="contain" />
         ) : (
-          <Ionicons
-            name={fallbackIcon}
-            size={48}
-            color={selected ? colors.accentDark : colors.textSecondary}
-          />
+          <YellowCarGraphic />
         )}
       </View>
     </Pressable>
@@ -104,13 +121,14 @@ const styles = StyleSheet.create({
   },
   metaRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: spacing.md,
+    gap: spacing.sm,
     marginTop: 2,
   },
   fare: {
     ...typography.priceValue,
-    fontSize: 16,
+    fontSize: 15,
   },
   etaRow: {
     flexDirection: 'row',
@@ -129,5 +147,69 @@ const styles = StyleSheet.create({
   artImg: {
     width: 78,
     height: 54,
+  },
+  carWrap: {
+    width: 74,
+    alignItems: 'center',
+  },
+  carCabin: {
+    width: 48,
+    height: 15,
+    backgroundColor: '#F59E0B',
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 10,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 5,
+    paddingTop: 3,
+  },
+  carWinLeft: {
+    width: '44%',
+    height: 9,
+    backgroundColor: '#1F2937',
+    borderTopLeftRadius: 8,
+    borderRadius: 2,
+  },
+  carWinRight: {
+    width: '44%',
+    height: 9,
+    backgroundColor: '#1F2937',
+    borderTopRightRadius: 6,
+    borderRadius: 2,
+  },
+  carBody: {
+    width: 72,
+    height: 17,
+    backgroundColor: '#FBBF24',
+    borderRadius: 8,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    paddingRight: 4,
+  },
+  carLight: {
+    width: 7,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#FEF3C7',
+  },
+  carWheels: {
+    width: 54,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: -7,
+  },
+  carWheel: {
+    width: 15,
+    height: 15,
+    borderRadius: 7.5,
+    backgroundColor: '#1F2937',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  carRim: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#E5E7EB',
   },
 });

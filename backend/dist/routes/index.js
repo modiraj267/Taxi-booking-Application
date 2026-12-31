@@ -1,0 +1,17 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.buildApiRouter = buildApiRouter;
+const express_1 = require("express");
+const admin_routes_1 = require("./admin.routes");
+const auth_routes_1 = require("./auth.routes");
+const health_routes_1 = require("./health.routes");
+const user_routes_1 = require("./user.routes");
+function buildApiRouter() {
+    const router = (0, express_1.Router)();
+    router.use('/health', health_routes_1.healthRoutes);
+    router.use('/auth', auth_routes_1.authRoutes);
+    router.use('/users', user_routes_1.userRoutes);
+    router.use('/admin', admin_routes_1.adminRoutes);
+    return router;
+}
+//# sourceMappingURL=index.js.map

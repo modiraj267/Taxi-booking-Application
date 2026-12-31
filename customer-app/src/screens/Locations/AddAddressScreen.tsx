@@ -5,16 +5,17 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { AvailabilitySheet } from '../../components/AvailabilitySheet';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
+import { ErrorState } from '../../components/ErrorState';
 import { MapCanvas } from '../../components/map/MapCanvas';
 import { radii, shadows, spacing, typography } from '../../theme';
 import { useAppTheme } from '../../theme/ThemeContext';
@@ -39,7 +40,21 @@ export function AddAddressScreen() {
   const [line1, setLine1] = useState('');
   const [line2, setLine2] = useState('');
   const [line3, setLine3] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<{ title: string; message: string } | null>(null);
+
+  const handleSaveAddress = () => {
+    if (!line1.trim() && !line2.trim() && !line3.trim()) {
+      setFormError('Please enter at least one address line before continuing.');
+      return;
+    }
+    setFormError(null);
+    setSheet({
+      title: 'Saved Locations API Pending',
+      message:
+        'Saving custom addresses to your profile requires the backend Saved Addresses API, which is not yet enabled.',
+    });
+  };
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
@@ -128,7 +143,10 @@ export function AddAddressScreen() {
                 <Ionicons name="location" size={18} color={colors.textSecondary} />
                 <TextInput
                   value={line1}
-                  onChangeText={setLine1}
+                  onChangeText={(txt) => {
+                    setLine1(txt);
+                    if (formError) setFormError(null);
+                  }}
                   placeholder="House / Flat / Building"
                   placeholderTextColor={colors.textMuted}
                   style={[styles.input, { color: colors.textPrimary }]}
@@ -139,7 +157,10 @@ export function AddAddressScreen() {
                 <Ionicons name="location" size={18} color={colors.textSecondary} />
                 <TextInput
                   value={line2}
-                  onChangeText={setLine2}
+                  onChangeText={(txt) => {
+                    setLine2(txt);
+                    if (formError) setFormError(null);
+                  }}
                   placeholder="Street / Colony"
                   placeholderTextColor={colors.textMuted}
                   style={[styles.input, { color: colors.textPrimary }]}
@@ -150,23 +171,19 @@ export function AddAddressScreen() {
                 <Ionicons name="location" size={18} color={colors.textSecondary} />
                 <TextInput
                   value={line3}
-                  onChangeText={setLine3}
+                  onChangeText={(txt) => {
+                    setLine3(txt);
+                    if (formError) setFormError(null);
+                  }}
                   placeholder="City / Landmark"
                   placeholderTextColor={colors.textMuted}
                   style={[styles.input, { color: colors.textPrimary }]}
                 />
               </View>
 
-              <CustomButton
-                label="Continue"
-                onPress={() =>
-                  setSheet({
-                    title: 'Saved Locations API Pending',
-                    message:
-                      'Saving custom addresses to your profile requires the backend Saved Addresses API, which is not yet enabled.',
-                  })
-                }
-              />
+              {formError ? <ErrorState message={formError} /> : null}
+
+              <CustomButton label="Continue" onPress={handleSaveAddress} />
             </ScrollView>
           </View>
         )}

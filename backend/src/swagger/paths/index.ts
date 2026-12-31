@@ -207,12 +207,14 @@ export const swaggerPaths: Record<string, Record<string, unknown>> = {
           'application/json': {
             schema: {
               type: 'object',
-              required: ['fullName'],
               properties: {
                 fullName: { type: 'string', example: 'Aarav Patel' },
+                firstName: { type: 'string', example: 'Aarav' },
+                lastName: { type: 'string', example: 'Patel' },
                 email: { type: 'string', format: 'email', example: 'aarav@example.com' },
                 phone: { type: 'string', example: '+919999900002' },
                 city: { type: 'string', example: 'Ahmedabad' },
+                promoCode: { type: 'string', example: 'WELCOME50' },
               },
             },
           },

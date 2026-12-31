@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { buildOpenApiSpec } from '../src/swagger/openapi';
@@ -182,5 +182,97 @@ describe('Simplified Express Backend (Auth to Home scope)', () => {
     expect(maskEmailAddress('a@b.com')).toBe('a***@b.com');
     expect(maskPhoneNumber(null)).toBe('—');
     expect(maskPhoneNumber(undefined)).toBe('—');
+  });
+
+  it('Accepts both firstName/lastName/promoCode and fullName in completeProfileSchema', async () => {
+    const { completeProfileSchema } = await import('../src/validations/user.validation');
+
+    const withParts = completeProfileSchema.safeParse({
+      firstName: 'Aarav',
+      lastName: 'Patel',
+      email: 'aarav@example.com',
+      promoCode: 'ride50',
+    });
+    expect(withParts.success).toBe(true);
+    if (withParts.success) {
+      expect(withParts.data.promoCode).toBe('RIDE50');
+    }
+
+    const withFullName = completeProfileSchema.safeParse({
+      fullName: 'Aarav Patel',
+      email: 'aarav@example.com',
+    });
+    expect(withFullName.success).toBe(true);
+
+    const missingName = completeProfileSchema.safeParse({
+      email: 'aarav@example.com',
+    });
+    expect(missingName.success).toBe(false);
+  });
+
+  it('Issues and consumes mobile OTP via DevMemoryRedis fallback when Redis server is absent', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const { createDevMemoryRedis, setRedisClientForTesting } = await import('../src/config/redis');
+    const { resetEnvCache } = await import('../src/config/env');
+    const { otpService } = await import('../src/services/otp.service');
+
+    const prevEnv = process.env.NODE_ENV;
+    const prevMode = process.env.OTP_DELIVERY_MODE;
+    const prevSecret = process.env.OTP_HMAC_SECRET;
+    let challengeId: string | null = null;
+
+    const { UserModel } = await import('../src/models');
+    const findOneSpy = vi.spyOn(UserModel, 'findOne').mockReturnValue({
+      select: () => ({
+        lean: async () => null,
+      }),
+    } as never);
+
+    try {
+      process.env.NODE_ENV = 'development';
+      process.env.OTP_DELIVERY_MODE = 'console';
+      process.env.OTP_HMAC_SECRET = 'test_hmac_secret_at_least_32_characters_long';
+      resetEnvCache();
+      setRedisClientForTesting(createDevMemoryRedis());
+
+      // Unregistered user cannot login directly with mobile number
+      const unregisteredLogin = await request(app).post('/api/v1/auth/send-otp').send({
+        phone: '+919876543210',
+        appType: 'DRIVER',
+        intent: 'LOGIN',
+      });
+      expect(unregisteredLogin.status).toBe(404);
+      expect(unregisteredLogin.body.code).toBe('ACCOUNT_NOT_FOUND');
+
+      // New user registering receives OTP
+      const sendRes = await request(app).post('/api/v1/auth/send-otp').send({
+        phone: '+919876543210',
+        appType: 'DRIVER',
+        intent: 'REGISTER',
+      });
+      expect(sendRes.status).toBe(202);
+      expect(sendRes.body.deliveryMode).toBe('CONSOLE');
+      challengeId = sendRes.body.challengeId as string;
+
+      const inboxFile = path.resolve(process.cwd(), './private/otp-inbox', `${challengeId}.json`);
+      const saved = JSON.parse(fs.readFileSync(inboxFile, 'utf8')) as { otp: string };
+      expect(saved.otp).toMatch(/^\d{6}$/);
+
+      const verified = await otpService.verifyAndConsume(challengeId, saved.otp, 'DRIVER');
+      expect(verified.channel).toBe('PHONE');
+      expect(verified.identifier).toBe('+919876543210');
+      expect(verified.intent).toBe('REGISTER');
+    } finally {
+      findOneSpy.mockRestore();
+      if (challengeId) {
+        await otpService.removeDevOtp(challengeId).catch(() => undefined);
+      }
+      setRedisClientForTesting(null);
+      process.env.NODE_ENV = prevEnv;
+      process.env.OTP_DELIVERY_MODE = prevMode;
+      process.env.OTP_HMAC_SECRET = prevSecret;
+      resetEnvCache();
+    }
   });
 });

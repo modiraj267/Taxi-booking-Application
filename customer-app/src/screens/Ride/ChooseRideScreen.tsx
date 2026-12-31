@@ -4,13 +4,13 @@ import { useState } from 'react';
 import {
   Modal,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { AvailabilitySheet } from '../../components/AvailabilitySheet';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
@@ -153,17 +153,26 @@ export function ChooseRideScreen() {
 
           {scheduleMode ? (
             <View style={styles.scheduleFooter}>
-              <View style={{ flex: 1 }}>
-                <CustomButton
-                  variant="outlineAccent"
-                  label={
-                    draft.scheduledAtLabel
-                      ? `Schedule: ${draft.scheduledAtLabel}`
-                      : 'Press here to Schedule a ride'
-                  }
-                  onPress={() => setScheduleModalOpen(true)}
-                />
-              </View>
+              <Pressable
+                onPress={() => setScheduleModalOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Press here to Schedule a ride"
+                style={({ pressed }) => [
+                  styles.schedulePill,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.accentDark,
+                  },
+                  pressed && { opacity: 0.85 },
+                ]}
+              >
+                <Text style={[styles.schedulePillTitle, { color: colors.accentDark }]}>
+                  Press here to Schedule a ride
+                </Text>
+                <Text style={[styles.schedulePillSub, { color: colors.accentDark }]}>
+                  {draft.scheduledAtLabel ?? 'Tap to select date & time'}
+                </Text>
+              </Pressable>
               <Pressable
                 onPress={() => {
                   setScheduleMode(false);
@@ -321,6 +330,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
     marginTop: spacing.sm,
+  },
+  schedulePill: {
+    flex: 1,
+    minHeight: 52,
+    borderRadius: radii.pill,
+    borderWidth: 1.4,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  schedulePillTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  schedulePillSub: {
+    fontSize: 11,
+    fontWeight: '500',
+    marginTop: 1,
   },
   calendarFab: {
     width: 50,

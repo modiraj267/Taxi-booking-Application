@@ -21,7 +21,6 @@ export function LocationPreview({ onPressMap }: { onPressMap: () => void }) {
           interactive
           onMovePin={onPressMap}
           pickup={{ xRatio: 0.5, yRatio: 0.5 }}
-          hintBadge="Tap map to set pickup & destination · Live GPS pending"
         />
       </View>
     </View>

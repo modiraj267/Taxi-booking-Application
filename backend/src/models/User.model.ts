@@ -7,7 +7,10 @@ export interface IUser extends Document {
   phoneE164?: string | null;
   phoneVerifiedAt: Date | null;
   fullName: string | null;
+  firstName: string | null;
+  lastName: string | null;
   email: string | null;
+  promoCode: string | null;
   roles: AccountRole[];
   accountStatus: AccountStatus;
   isProfileComplete: boolean;
@@ -39,7 +42,10 @@ const userSchema = new Schema<IUser>(
     phoneE164: { type: String },
     phoneVerifiedAt: { type: Date, default: null },
     fullName: { type: String, default: null, maxlength: 80 },
+    firstName: { type: String, default: null, maxlength: 40 },
+    lastName: { type: String, default: null, maxlength: 40 },
     email: { type: String, default: null, lowercase: true, trim: true, maxlength: 120 },
+    promoCode: { type: String, default: null, uppercase: true, trim: true, maxlength: 32 },
     roles: {
       type: [String],
       enum: ACCOUNT_ROLES,

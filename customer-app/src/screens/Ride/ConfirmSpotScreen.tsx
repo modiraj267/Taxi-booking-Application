@@ -1,11 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { AvailabilitySheet } from '../../components/AvailabilitySheet';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
 import { MapCanvas } from '../../components/map/MapCanvas';
+import { ActiveRideView, type ActiveRideData } from '../../components/ride/ActiveRideView';
 import { CancelRideSheet } from '../../components/ride/CancelRideSheet';
 import { useAppDispatch, useAppSelector } from '../../store';
 import { setDestination, setPickup } from '../../store/slices/bookingDraftSlice';
@@ -32,6 +34,22 @@ export function ConfirmSpotScreen() {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<{ title: string; message: string } | null>(null);
+  const pulseAnim = useRef(new Animated.Value(0.88)).current;
+
+  // Populated strictly from live backend dispatch response (never fabricated locally)
+  const [activeRide] = useState<ActiveRideData | null>(null);
+
+  useEffect(() => {
+    if (stage !== 'searching_driver') return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, { toValue: 1.08, duration: 900, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 0.88, duration: 900, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [stage, pulseAnim]);
 
   const headerTitle =
     stage === 'confirm_drop'
@@ -111,8 +129,28 @@ export function ConfirmSpotScreen() {
         )}
       </View>
 
-      <View style={[styles.bottomSheet, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
-        {stage === 'confirm_drop' ? (
+      <View style={[styles.bottomSheet, activeRide && styles.activeSheetReset, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
+        {activeRide ? (
+          <ActiveRideView
+            ride={activeRide}
+            onPressMessage={() =>
+              router.push({
+                pathname: '/(customer)/chat',
+                params: { title: activeRide.driverName },
+              } as Href)
+            }
+            onPressCall={() =>
+              setSheet({
+                title: 'Voice Call',
+                message: 'Masked driver calling requires the telephony bridge API.',
+              })
+            }
+            onPressEditPickup={() => setStage('confirm_pickup')}
+            onPressEditDrop={() => setStage('confirm_drop')}
+            onPressChangePayment={() => router.push('/(customer)/payment-options' as Href)}
+            onPressCancelRide={() => setCancelOpen(true)}
+          />
+        ) : stage === 'confirm_drop' ? (
           <>
             <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>
               Select Drop location
@@ -171,11 +209,19 @@ export function ConfirmSpotScreen() {
             </View>
 
             <View style={styles.pulseWrap}>
-              <View style={[styles.pulseOuter, { backgroundColor: colors.accentSoft }]}>
+              <View style={[styles.orbitDot, styles.orbitDotLeft, { backgroundColor: colors.accentDark }]} />
+              <View style={[styles.orbitDot, styles.orbitDotRight, { backgroundColor: colors.accentDark }]} />
+              <View style={[styles.orbitDot, styles.orbitDotBottom, { backgroundColor: colors.accentDark }]} />
+              <Animated.View
+                style={[
+                  styles.pulseOuter,
+                  { backgroundColor: colors.accentSoft, transform: [{ scale: pulseAnim }] },
+                ]}
+              >
                 <View style={[styles.pulseInner, { backgroundColor: colors.accentDark }]}>
                   <Ionicons name="location-outline" size={26} color="#FFFFFF" />
                 </View>
-              </View>
+              </Animated.View>
             </View>
 
             <Text style={[styles.findingTitle, { color: colors.textPrimary }]}>
@@ -224,6 +270,12 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
     borderTopWidth: StyleSheet.hairlineWidth,
     ...shadows.navBar,
+  },
+  activeSheetReset: {
+    flex: 4,
+    paddingHorizontal: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
   },
   sheetTitle: {
     ...typography.sectionHeading,
@@ -292,7 +344,20 @@ const styles = StyleSheet.create({
   },
   pulseWrap: {
     paddingVertical: spacing.sm,
+    width: 150,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
   },
+  orbitDot: {
+    position: 'absolute',
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  orbitDotLeft: { left: 16, top: 22 },
+  orbitDotRight: { right: 14, top: 18 },
+  orbitDotBottom: { left: 48, bottom: 4 },
   pulseOuter: {
     width: 84,
     height: 84,

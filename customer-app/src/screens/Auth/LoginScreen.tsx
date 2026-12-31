@@ -6,16 +6,15 @@ import {
   Modal,
   Platform,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { AvailabilitySheet } from '../../components/AvailabilitySheet';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
-import { CustomInput } from '../../components/CustomInput';
 import { ErrorState } from '../../components/ErrorState';
 import { LegalContent } from '../../components/LegalContent';
 import {
@@ -32,16 +31,12 @@ import {
   setPendingChallenge,
   type PendingChallenge,
 } from '../../store/slices/authSlice';
-import { colors, radii, shadows, spacing, typography } from '../../theme';
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+import { colors, shadows, spacing, typography } from '../../theme';
 
 export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER' }) {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const restrictionMessage = useAppSelector((s) => s.auth.restrictionMessage);
-  const [mode, setMode] = useState<'EMAIL' | 'PHONE'>('EMAIL');
-  const [email, setEmail] = useState('');
   const [country, setCountry] = useState<CountryOption>(DEFAULT_COUNTRY);
   const [nationalNumber, setNationalNumber] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -51,50 +46,16 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
 
   const isRegister = intent === 'REGISTER';
 
-  const switchMode = (next: 'EMAIL' | 'PHONE') => {
-    setMode(next);
-    setError(null);
-  };
-
   const handleContinue = async () => {
     setError(null);
     dispatch(clearRestrictionMessage());
-
-    if (mode === 'EMAIL') {
-      const normalizedEmail = email.trim().toLowerCase();
-      if (!EMAIL_PATTERN.test(normalizedEmail)) {
-        setError('Enter a valid email address.');
-        return;
-      }
-      try {
-        const res = await sendOtp({ email: normalizedEmail, intent }).unwrap();
-        const challenge: PendingChallenge = {
-          challengeId: res.challengeId,
-          channel: 'EMAIL',
-          target: normalizedEmail,
-          maskedTarget: res.maskedEmail ?? normalizedEmail,
-          deliveryMode: res.deliveryMode,
-          expiresAt: res.expiresAt,
-          resendAvailableAt: res.resendAvailableAt,
-          intent,
-        };
-        await storageService.savePendingChallenge(challenge);
-        dispatch(setPendingChallenge(challenge));
-        router.push('/(auth)/otp');
-      } catch (e) {
-        const msg =
-          (e as { data?: { message?: string } })?.data?.message ??
-          'Unable to send verification code. Please check your connection and retry.';
-        setError(msg);
-      }
-      return;
-    }
 
     const check = validateAndFormatE164(nationalNumber, country);
     if (!check.valid) {
       setError(check.reason);
       return;
     }
+
     try {
       const res = await sendOtp({ phone: check.e164, intent }).unwrap();
       const challenge: PendingChallenge = {
@@ -121,74 +82,30 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
-        <CustomHeader elevated onBack={router.canGoBack() ? () => router.back() : undefined} />
+        {router.canGoBack() ? <CustomHeader onBack={() => router.back()} /> : null}
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <View style={styles.emblemOuter}>
-            <View style={styles.emblemInner}>
-              <Ionicons
-                name={mode === 'EMAIL' ? 'mail-outline' : 'phone-portrait-outline'}
-                size={30}
-                color={colors.accentDark}
-              />
-            </View>
-          </View>
-
           <View style={styles.headingWrap}>
-            <Text style={styles.title}>
-              {mode === 'EMAIL' ? 'Enter Your Email ID' : 'Enter Your Mobile Number'}
-            </Text>
+            <Text style={styles.title}>Enter Your Mobile Number</Text>
             <Text style={styles.subtitle}>
               {isRegister
-                ? 'Fill your information below or register yourself as a Taxi Customer.'
-                : 'Fill your information below to sign in to your Taxi Customer account.'}
+                ? 'Fill your information below or register with your social account.'
+                : 'Fill your information below or sign in with your social account.'}
             </Text>
-          </View>
-
-          <View style={styles.toggleRow}>
-            <Pressable
-              onPress={() => switchMode('EMAIL')}
-              style={[styles.toggleBtn, mode === 'EMAIL' && styles.toggleBtnActive]}
-            >
-              <Text style={[styles.toggleText, mode === 'EMAIL' && styles.toggleTextActive]}>Email ID</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => switchMode('PHONE')}
-              style={[styles.toggleBtn, mode === 'PHONE' && styles.toggleBtnActive]}
-            >
-              <Text style={[styles.toggleText, mode === 'PHONE' && styles.toggleTextActive]}>Mobile Number</Text>
-            </Pressable>
           </View>
 
           {(error || restrictionMessage) && <ErrorState message={error ?? restrictionMessage ?? ''} />}
 
           <View style={styles.fieldWrap}>
-            {mode === 'EMAIL' ? (
-              <CustomInput
-                label="Email Address"
-                placeholder="customer@example.com"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoComplete="email"
-                autoCorrect={false}
-                textContentType="emailAddress"
-                value={email}
-                onChangeText={(txt) => {
-                  setEmail(txt);
-                  if (error) setError(null);
-                }}
-              />
-            ) : (
-              <PhoneInput
-                surface="white"
-                country={country}
-                onSelectCountry={setCountry}
-                value={nationalNumber}
-                onChangeText={(txt) => {
-                  setNationalNumber(txt);
-                  if (error) setError(null);
-                }}
-              />
-            )}
+            <PhoneInput
+              surface="white"
+              country={country}
+              onSelectCountry={setCountry}
+              value={nationalNumber}
+              onChangeText={(txt) => {
+                setNationalNumber(txt);
+                if (error) setError(null);
+              }}
+            />
             <Text style={styles.terms}>
               By signing up, you agree to our{' '}
               <Text style={styles.termsLink} onPress={() => setTermsOpen(true)}>
@@ -197,9 +114,11 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
             </Text>
           </View>
 
+          <CustomButton label="Continue" onPress={() => void handleContinue()} loading={isLoading} />
+
           <View style={styles.dividerRow}>
             <View style={styles.dividerLine} />
-            <Text style={styles.dividerLabel}>Or sign up with</Text>
+            <Text style={styles.dividerLabel}>{isRegister ? 'Or sign up with' : 'Or sign in with'}</Text>
             <View style={styles.dividerLine} />
           </View>
 
@@ -233,20 +152,12 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
             </Text>
           </Pressable>
         </ScrollView>
-
-        <View style={styles.footer}>
-          <CustomButton
-            label={isRegister ? 'Register' : 'Continue'}
-            onPress={() => void handleContinue()}
-            loading={isLoading}
-          />
-        </View>
       </KeyboardAvoidingView>
 
       <AvailabilitySheet
         visible={Boolean(socialNotice)}
         title={`${socialNotice ?? 'Social'} Sign-In Unavailable`}
-        message="Social OAuth is not implemented on the backend yet. Please continue with Email ID or Mobile Number OTP."
+        message="Social OAuth is not implemented on the backend yet. Please continue with Mobile Number OTP."
         onClose={() => setSocialNotice(null)}
       />
 
@@ -264,31 +175,21 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   flex: { flex: 1 },
   scroll: {
+    flexGrow: 1,
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.xl,
     paddingBottom: spacing.xxl,
-    gap: spacing.lg,
+    gap: spacing.xl,
   },
-  emblemOuter: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    backgroundColor: colors.accentDark,
+  headingWrap: {
     alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.sm,
   },
-  emblemInner: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headingWrap: { alignItems: 'center', gap: spacing.xs },
   title: {
     ...typography.screenTitle,
+    fontSize: 22,
+    fontWeight: '700',
     color: colors.textPrimary,
     textAlign: 'center',
   },
@@ -296,33 +197,8 @@ const styles = StyleSheet.create({
     ...typography.meta,
     color: colors.textSecondary,
     textAlign: 'center',
-    maxWidth: 280,
-  },
-  toggleRow: {
-    flexDirection: 'row',
-    backgroundColor: colors.surfaceSunken,
-    borderRadius: radii.control,
-    padding: 4,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-  },
-  toggleBtn: {
-    flex: 1,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.sm,
-    alignItems: 'center',
-  },
-  toggleBtnActive: {
-    backgroundColor: colors.accentDark,
-  },
-  toggleText: {
-    ...typography.caption,
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.textSecondary,
-  },
-  toggleTextActive: {
-    color: colors.textInverse,
+    lineHeight: 20,
+    maxWidth: 290,
   },
   fieldWrap: { gap: spacing.sm },
   terms: { fontSize: 11, lineHeight: 16, color: colors.textSecondary },
@@ -358,14 +234,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     ...shadows.card,
   },
-  switchLink: { alignItems: 'center', paddingVertical: spacing.xs },
+  switchLink: {
+    alignItems: 'center',
+    paddingVertical: spacing.sm,
+    marginTop: 'auto',
+  },
   switchText: { ...typography.meta, color: colors.textSecondary },
   switchAccent: { color: colors.accentDark, fontWeight: '600' },
-  footer: {
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.md,
-    backgroundColor: colors.surfaceSunken,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-  },
 });

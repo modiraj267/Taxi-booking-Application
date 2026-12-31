@@ -1,13 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { radii, spacing } from '../../theme';
+import { radii, shadows, spacing } from '../../theme';
 import { useAppTheme } from '../../theme/ThemeContext';
 
 export function RideHeader({ onPressScanQr }: { onPressScanQr: () => void }) {
   const { colors } = useAppTheme();
 
   return (
-    <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+    <View style={[styles.header, { backgroundColor: colors.surface }]}>
       <Text style={[styles.brand, { color: colors.accent }]} accessibilityRole="header">
         Ride
       </Text>
@@ -36,7 +36,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    ...shadows.header,
   },
   brand: {
     fontSize: 22,

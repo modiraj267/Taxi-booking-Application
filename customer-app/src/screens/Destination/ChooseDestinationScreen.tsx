@@ -6,13 +6,13 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { AvailabilitySheet } from '../../components/AvailabilitySheet';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
@@ -252,7 +252,7 @@ const styles = StyleSheet.create({
   },
   connectorLine: {
     position: 'absolute',
-    left: 20,
+    left: 20.5,
     top: 46,
     height: 20,
     borderLeftWidth: 1.5,

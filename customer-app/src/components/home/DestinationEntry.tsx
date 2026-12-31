@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { radii, spacing, typography } from '../../theme';
+import { radii, shadows, spacing, typography } from '../../theme';
 import { useAppTheme } from '../../theme/ThemeContext';
 
 export function DestinationEntry({
@@ -16,7 +16,8 @@ export function DestinationEntry({
     <View
       style={[
         styles.bar,
-        { backgroundColor: colors.surface, borderColor: colors.borderStrong },
+        { backgroundColor: colors.surface, borderColor: colors.border },
+        shadows.card,
       ]}
     >
       <Pressable
@@ -41,7 +42,7 @@ export function DestinationEntry({
           pressed && { opacity: 0.75 },
         ]}
       >
-        <Ionicons name="calendar-outline" size={18} color={colors.textSecondary} />
+        <Ionicons name="calendar" size={18} color={colors.textSecondary} />
       </Pressable>
     </View>
   );

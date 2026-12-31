@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { radii, shadows, spacing } from '../theme';
 import { useAppTheme } from '../theme/ThemeContext';
 
@@ -24,9 +25,11 @@ export function BottomTabBar({
   onSelectTab: (tab: CustomerTabKey) => void;
 }) {
   const { colors } = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const bottomPad = Math.max(insets.bottom, spacing.md);
 
   return (
-    <View style={[styles.bottomNav, { backgroundColor: colors.surface }]}>
+    <View style={[styles.bottomNav, { backgroundColor: colors.surface, paddingBottom: bottomPad }]}>
       {TABS.map((tab) => {
         const active = activeTab === tab.key;
         return (
@@ -72,20 +75,18 @@ const styles = StyleSheet.create({
     justifyContent: 'space-around',
     borderTopLeftRadius: radii.sheet,
     borderTopRightRadius: radii.sheet,
-    paddingBottom: spacing.md,
     ...shadows.navBar,
   },
   navItem: {
     alignItems: 'center',
     gap: 3,
-    minWidth: 76,
+    minWidth: 80,
     paddingBottom: 2,
   },
   navIndicator: {
-    width: 34,
-    height: 3,
-    borderBottomLeftRadius: 3,
-    borderBottomRightRadius: 3,
+    width: 28,
+    height: 3.5,
+    borderRadius: 2,
     backgroundColor: 'transparent',
     marginBottom: spacing.sm,
   },
