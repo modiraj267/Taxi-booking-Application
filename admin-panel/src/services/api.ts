@@ -130,7 +130,7 @@ export const adminApi = {
     }),
   previewPermanentDelete: (id: string, scope: ActionScope) =>
     request<PermanentDeletePreview>(`/api/v1/admin/users/${encodeURIComponent(id)}/permanent-delete-preview${buildQuery({ scope })}`),
-  permanentDeleteUser: (id: string, body: { scope: ActionScope; reason: string; confirmationText: string }) =>
+  permanentDeleteUser: (id: string, body: { scope: ActionScope; reason: string }) =>
     request<{ success: boolean; message: string }>(`/api/v1/admin/users/${encodeURIComponent(id)}/permanent`, {
       method: 'DELETE',
       body: JSON.stringify(body),

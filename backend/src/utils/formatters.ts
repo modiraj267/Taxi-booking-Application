@@ -1,5 +1,5 @@
 export function maskPhoneNumber(e164?: string | null): string {
-  if (!e164) return '—';
+  if (!e164 || typeof e164 !== 'string') return '—';
   const digits = e164.replace(/\D/g, '');
   if (digits.length < 6) return '••••';
   const last4 = digits.slice(-4);

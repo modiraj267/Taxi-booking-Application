@@ -308,10 +308,22 @@ export const mapsProviders = {
         distanceMeters,
       });
 
-      if (items.length >= params.limit) break;
     }
 
-    return items;
+    // Keep provider relevance across different titles, sorting namesakes by proximity.
+    const groups = new Map<string, AutocompleteItem[]>();
+    for (const item of items) {
+      const key = item.title.trim().toLowerCase();
+      const group = groups.get(key) ?? [];
+      group.push(item);
+      groups.set(key, group);
+    }
+    for (const group of groups.values()) {
+      group.sort((a, b) => (a.distanceMeters ?? 0) - (b.distanceMeters ?? 0));
+    }
+    return items.slice(0, params.limit).map(item =>
+      groups.get(item.title.trim().toLowerCase())!.shift()!,
+    );
   },
 
   async placeDetails(placeId: string): Promise<PlaceDetailsResult> {

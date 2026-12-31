@@ -84,7 +84,6 @@ export const accountPermanentDeleteSchema = z
   .object({
     scope: z.enum(ACTION_SCOPES),
     reason: z.string().trim().min(5).max(500),
-    confirmationText: z.string().trim().min(5).max(80),
   })
   .strict();
 

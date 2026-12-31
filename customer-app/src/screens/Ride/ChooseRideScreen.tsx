@@ -35,7 +35,6 @@ import {
 } from '../../utils/maps';
 
 const AUTO_IMG = require('../../assets/images/local-ride-auto.png');
-const DEFAULT_CENTER: LatLng = { lat: 23.0225, lng: 72.5714 };
 
 export function ChooseRideScreen() {
   const router = useRouter();
@@ -171,8 +170,8 @@ export function ChooseRideScreen() {
       />
 
       <View style={styles.mapWrap}>
-        <InteractiveMap
-          center={pickupPoint ?? dropPoint ?? DEFAULT_CENTER}
+        {pickupPoint || dropPoint ? <InteractiveMap
+          center={pickupPoint ?? dropPoint!}
           pickup={pickupPoint}
           destination={dropPoint}
           stops={validStops}
@@ -187,7 +186,10 @@ export function ChooseRideScreen() {
               params: { stage: 'confirm_pickup', returnOnConfirm: 'back' },
             } as Href)
           }
-        />
+        /> : (
+          <CustomButton label="Choose pickup and destination"
+            onPress={() => router.push('/(customer)/choose-destination' as Href)} />
+        )}
 
         {draft.routeSummary ? (
           <View

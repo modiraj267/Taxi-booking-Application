@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AvailabilitySheet } from '../../components/AvailabilitySheet';
 import { CustomButton } from '../../components/CustomButton';
@@ -14,11 +14,10 @@ import { useAppDispatch, useAppSelector } from '../../store';
 import { setDestination, setPickup, updateStop } from '../../store/slices/bookingDraftSlice';
 import { radii, shadows, spacing, typography } from '../../theme';
 import { useAppTheme } from '../../theme/ThemeContext';
-import { decodePolyline, haversineMeters, type LatLng } from '../../utils/maps';
+import { decodePolyline, type LatLng } from '../../utils/maps';
 
 type SpotStage = 'confirm_drop' | 'confirm_pickup' | 'searching_driver';
 
-const FALLBACK_COORD: LatLng = { lat: 23.0225, lng: 72.5714 };
 
 export function ConfirmSpotScreen() {
   const router = useRouter();
@@ -49,7 +48,7 @@ export function ConfirmSpotScreen() {
   const pulseAnim = useRef(new Animated.Value(0.88)).current;
 
   const initialCoordForStage = useCallback(
-    (s: SpotStage): LatLng => {
+    (s: SpotStage): LatLng | null => {
       if (isStopMode && stopIdx !== null) {
         const stop = draft.stops[stopIdx];
         if (typeof stop?.lat === 'number' && typeof stop?.lng === 'number') {
@@ -75,12 +74,15 @@ export function ConfirmSpotScreen() {
           return { lat: draft.currentLocation.lat, lng: draft.currentLocation.lng };
         }
       }
-      return FALLBACK_COORD;
+      if (s === 'searching_driver' && draft.pickup.lat != null && draft.pickup.lng != null) {
+        return { lat: draft.pickup.lat, lng: draft.pickup.lng };
+      }
+      return null;
     },
     [draft.currentLocation, draft.destination.lat, draft.destination.lng, draft.pickup.lat, draft.pickup.lng, draft.stops, isStopMode, stopIdx],
   );
 
-  const [pinCoord, setPinCoord] = useState<LatLng>(() => initialCoordForStage(initialStage));
+  const [pinCoord, setPinCoord] = useState<LatLng | null>(() => initialCoordForStage(initialStage));
   const [pinMeta, setPinMeta] = useState<{
     label: string;
     address: string;
@@ -115,7 +117,7 @@ export function ConfirmSpotScreen() {
   const [resolveError, setResolveError] = useState<string | null>(null);
 
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastResolvedCoordRef = useRef<LatLng | null>(null);
+  const [waitingForPin, setWaitingForPin] = useState(false);
   const activeGeoReqRef = useRef<{ abort: () => void } | null>(null);
   const seqRef = useRef(0);
 
@@ -134,27 +136,32 @@ export function ConfirmSpotScreen() {
     return () => loop.stop();
   }, [stage, pulseAnim]);
 
-  useEffect(() => {
-    return () => {
-      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-      activeGeoReqRef.current?.abort();
-    };
+  const cancelLookup = useCallback(() => {
+    ++seqRef.current;
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = null;
+    activeGeoReqRef.current?.abort();
+    activeGeoReqRef.current = null;
   }, []);
 
-  const resolveCoordinate = useCallback(
-    (coord: LatLng, force = false) => {
-      if (
-        !force &&
-        lastResolvedCoordRef.current &&
-        haversineMeters(lastResolvedCoordRef.current, coord) < 15
-      ) {
-        return;
-      }
+  useEffect(() => cancelLookup, [cancelLookup]);
 
-      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+  const handleMapMoveStart = useCallback(() => {
+    cancelLookup();
+    setResolvingAddress(false);
+    setWaitingForPin(true);
+    setResolveError(null);
+    setPinMeta({ label: '', address: '', city: null, postalCode: null });
+  }, [cancelLookup]);
+
+  const resolveCoordinate = useCallback(
+    (coord: LatLng) => {
+      handleMapMoveStart();
+      const seq = seqRef.current;
       debounceTimerRef.current = setTimeout(() => {
-        activeGeoReqRef.current?.abort();
-        const seq = ++seqRef.current;
+        if (seq !== seqRef.current) return;
+        debounceTimerRef.current = null;
+        setWaitingForPin(false);
         setResolvingAddress(true);
         setResolveError(null);
 
@@ -165,8 +172,6 @@ export function ConfirmSpotScreen() {
           .unwrap()
           .then((res) => {
             if (seq !== seqRef.current) return;
-            lastResolvedCoordRef.current = { lat: coord.lat, lng: coord.lng };
-            setPinCoord({ lat: res.lat, lng: res.lng });
             setPinMeta({
               label: res.shortName || res.address,
               address: res.address,
@@ -181,15 +186,15 @@ export function ConfirmSpotScreen() {
           .finally(() => {
             if (seq === seqRef.current) setResolvingAddress(false);
           });
-      }, 400);
+      }, 1500);
     },
-    [triggerReverseGeocode],
+    [triggerReverseGeocode, handleMapMoveStart],
   );
 
   const handleStageChange = (nextStage: SpotStage) => {
-    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-    activeGeoReqRef.current?.abort();
-    lastResolvedCoordRef.current = null;
+    cancelLookup();
+    setWaitingForPin(false);
+    setResolvingAddress(false);
     setResolveError(null);
     setStage(nextStage);
     const nextCoord = initialCoordForStage(nextStage);
@@ -201,14 +206,14 @@ export function ConfirmSpotScreen() {
         city: draft.pickup.city ?? null,
         postalCode: draft.pickup.postalCode ?? null,
       });
-      if (!draft.pickup.label) resolveCoordinate(nextCoord, true);
+      if (nextCoord && !draft.pickup.label) resolveCoordinate(nextCoord);
     }
   };
 
   const handleMapMoveEnd = (coord: LatLng) => {
     if (stage === 'searching_driver') return;
     setPinCoord(coord);
-    resolveCoordinate(coord, false);
+    resolveCoordinate(coord);
   };
 
   const handleRecenter = () => {
@@ -216,11 +221,13 @@ export function ConfirmSpotScreen() {
       draft.currentLocation && draft.currentLocation.permissionStatus === 'granted'
         ? { lat: draft.currentLocation.lat, lng: draft.currentLocation.lng }
         : initialCoordForStage(stage);
+    if (!target) return;
     setPinCoord(target);
-    resolveCoordinate(target, true);
+    resolveCoordinate(target);
   };
 
   const commitCurrentSpot = () => {
+    if (!pinCoord || waitingForPin || resolvingAddress) return;
     const fallbackLabel = `${pinCoord.lat.toFixed(5)}, ${pinCoord.lng.toFixed(5)}`;
     const patch = {
       label: pinMeta.label.trim() || fallbackLabel,
@@ -291,6 +298,18 @@ export function ConfirmSpotScreen() {
       ? { lat: draft.destination.lat, lng: draft.destination.lng }
       : null;
 
+  if (!pinCoord) {
+    return (
+      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+        <CustomHeader title="Choose a location" onBack={() => router.back()} />
+        <CustomButton label="Search for a place" onPress={() => router.replace({
+          pathname: '/(customer)/choose-destination',
+          params: { field: stage === 'confirm_pickup' ? 'pickup' : 'destination' },
+        } as Href)} />
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
       {headerTitle ? (
@@ -330,11 +349,11 @@ export function ConfirmSpotScreen() {
                 : null
             }
             fixedCenterPin={stage === 'confirm_pickup' ? 'pickup' : 'drop'}
+            onMapMoveStart={handleMapMoveStart}
             onMapMoveEnd={handleMapMoveEnd}
             onRecenter={handleRecenter}
-            loading={resolvingAddress}
             errorMessage={resolveError}
-            onRetry={() => resolveCoordinate(pinCoord, true)}
+            onRetry={() => resolveCoordinate(pinCoord)}
           />
         )}
       </View>
@@ -374,13 +393,8 @@ export function ConfirmSpotScreen() {
             <View style={[styles.divider, { backgroundColor: colors.border }]} />
             <View style={styles.addressRow}>
               <View style={styles.addressTextCol}>
-                {resolvingAddress ? (
-                  <View style={styles.resolvingRow}>
-                    <ActivityIndicator size="small" color={colors.accentDark} />
-                    <Text style={[styles.addressText, { color: colors.textSecondary }]}>
-                      Resolving address…
-                    </Text>
-                  </View>
+                {waitingForPin || resolvingAddress ? (
+                  <AddressSkeleton />
                 ) : (
                   <Text style={[styles.addressText, { color: colors.textPrimary }]} numberOfLines={2}>
                     {pinMeta.address.trim() ||
@@ -399,7 +413,7 @@ export function ConfirmSpotScreen() {
             </View>
             <CustomButton
               label={isStopMode ? 'Confirm Stop' : 'Confirm Drop'}
-              onPress={commitCurrentSpot}
+              disabled={waitingForPin || resolvingAddress} onPress={commitCurrentSpot}
             />
           </>
         ) : stage === 'confirm_pickup' ? (
@@ -408,13 +422,8 @@ export function ConfirmSpotScreen() {
               Double check pickup point
             </Text>
             <View style={[styles.divider, { backgroundColor: colors.border }]} />
-            {resolvingAddress ? (
-              <View style={styles.resolvingRow}>
-                <ActivityIndicator size="small" color={colors.accentDark} />
-                <Text style={[styles.addressText, { color: colors.textSecondary }]}>
-                  Resolving pickup address…
-                </Text>
-              </View>
+            {waitingForPin || resolvingAddress ? (
+              <AddressSkeleton />
             ) : (
               <Text style={[styles.addressText, { color: colors.textPrimary }]} numberOfLines={2}>
                 {pinMeta.address.trim() ||
@@ -422,7 +431,7 @@ export function ConfirmSpotScreen() {
                   `Pinned at ${pinCoord.lat.toFixed(5)}, ${pinCoord.lng.toFixed(5)}`}
               </Text>
             )}
-            <CustomButton label="Confirm Pickup" onPress={commitCurrentSpot} />
+            <CustomButton label="Confirm Pickup" disabled={waitingForPin || resolvingAddress} onPress={commitCurrentSpot} />
           </>
         ) : (
           <View style={styles.searchingWrap}>
@@ -527,11 +536,8 @@ const styles = StyleSheet.create({
   addressTextCol: {
     flex: 1,
   },
-  resolvingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
+  skeleton: { height: 42, justifyContent: 'center', gap: 8 },
+  line: { height: 11, borderRadius: 6 },
   addressText: {
     ...typography.body,
     lineHeight: 21,
@@ -632,3 +638,25 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 });
+
+function AddressSkeleton() {
+  const { colors } = useAppTheme();
+  const opacity = useRef(new Animated.Value(0.45)).current;
+  useEffect(() => {
+    const pulse = Animated.loop(Animated.sequence(
+      [1, 0.45].map(toValue => Animated.timing(opacity, {
+        toValue, duration: 650, useNativeDriver: true, isInteraction: false,
+      })),
+    ));
+    pulse.start();
+    return () => pulse.stop();
+  }, [opacity]);
+
+  return (
+    <Animated.View accessible accessibilityLabel="Finding address" accessibilityRole="progressbar"
+      style={[styles.skeleton, { opacity }]}>
+      <View style={[styles.line, { width: '82%', backgroundColor: colors.borderStrong }]} />
+      <View style={[styles.line, { width: '56%', backgroundColor: colors.borderStrong }]} />
+    </Animated.View>
+  );
+}

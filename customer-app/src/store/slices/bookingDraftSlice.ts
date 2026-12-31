@@ -121,6 +121,10 @@ const bookingDraftSlice = createSlice({
     },
     setCurrentLocation(state, action: PayloadAction<CurrentLocationState | null>) {
       state.currentLocation = action.payload;
+      if (!action.payload && !state.pickup.isManual) {
+        state.pickup = { ...initialState.pickup };
+        state.routeSummary = null;
+      }
     },
     setRouteSummary(state, action: PayloadAction<RouteSummaryState | null>) {
       state.routeSummary = action.payload;

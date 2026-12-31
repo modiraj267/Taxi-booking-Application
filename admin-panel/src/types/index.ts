@@ -245,7 +245,6 @@ export interface PermanentDeletePreview {
   relatedAuthEvents: number;
   relatedAuditLogs: number;
   willDeleteSharedIdentity: boolean;
-  expectedConfirmationText: string;
   retentionNote: string;
 }
 

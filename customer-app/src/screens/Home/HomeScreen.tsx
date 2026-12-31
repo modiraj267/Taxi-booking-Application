@@ -1,6 +1,6 @@
-import * as Location from 'expo-location';
+import { useDeviceLocation } from '../../services/useDeviceLocation';
 import { useRouter, type Href } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AvailabilitySheet } from '../../components/AvailabilitySheet';
@@ -32,7 +32,7 @@ export function HomeScreen() {
 
   const [activeTab, setActiveTab] = useState<CustomerTabKey>('home');
   const [sheet, setSheet] = useState<{ title: string; message: string } | null>(null);
-  const [locLoading, setLocLoading] = useState(false);
+  const location = useDeviceLocation();
   const [locError, setLocError] = useState<string | null>(null);
   const manualPickupRef = useRef(Boolean(draft.pickup.isManual));
 
@@ -42,46 +42,15 @@ export function HomeScreen() {
 
   const openInfo = (title: string, message: string) => setSheet({ title, message });
 
-  const resolveCurrentLocation = useCallback(async () => {
-    setLocLoading(true);
+  useEffect(() => {
     setLocError(null);
-    try {
-      const servicesEnabled = await Location.hasServicesEnabledAsync().catch(() => true);
-      if (!servicesEnabled) {
-        dispatch(
-          setCurrentLocation({
-            lat: draft.currentLocation?.lat ?? 23.0225,
-            lng: draft.currentLocation?.lng ?? 72.5714,
-            permissionStatus: 'disabled',
-          }),
-        );
-        return;
-      }
-
-      const perm = await Location.requestForegroundPermissionsAsync();
-      if (perm.status !== 'granted') {
-        dispatch(
-          setCurrentLocation({
-            lat: draft.currentLocation?.lat ?? 23.0225,
-            lng: draft.currentLocation?.lng ?? 72.5714,
-            permissionStatus: 'denied',
-          }),
-        );
-        return;
-      }
-
-      const lastKnown = await Location.getLastKnownPositionAsync().catch(() => null);
-      const position =
-        (await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.Balanced,
-        }).catch(() => null)) ?? lastKnown;
-
-      if (!position) {
-        setLocError('Unable to determine GPS position. Set pickup manually.');
-        return;
-      }
-
-      const { latitude: lat, longitude: lng } = position.coords;
+    if (!location.gps) {
+      dispatch(setCurrentLocation(null));
+      return;
+    }
+    let active = true;
+    const { lat, lng } = location.gps;
+    async function updatePickup() {
       dispatch(
         setCurrentLocation({
           lat,
@@ -92,6 +61,7 @@ export function HomeScreen() {
 
       try {
         const geo = await triggerReverseGeocode({ lat, lng }).unwrap();
+        if (!active) return;
         dispatch(
           setCurrentLocation({
             lat,
@@ -117,6 +87,7 @@ export function HomeScreen() {
           );
         }
       } catch {
+        if (!active) return;
         setLocError('Could not resolve street address. You can still set pickup manually.');
         if (!manualPickupRef.current) {
           dispatch(
@@ -129,16 +100,10 @@ export function HomeScreen() {
           );
         }
       }
-    } catch {
-      setLocError('Location service unavailable. Set pickup manually.');
-    } finally {
-      setLocLoading(false);
     }
-  }, [dispatch, triggerReverseGeocode]);
-
-  useEffect(() => {
-    void resolveCurrentLocation();
-  }, [resolveCurrentLocation]);
+    void updatePickup();
+    return () => { active = false; };
+  }, [dispatch, triggerReverseGeocode, location.gps]);
 
   const handleLogout = async () => {
     const rt = await storageService.getRefreshToken();
@@ -195,15 +160,15 @@ export function HomeScreen() {
                 draft.currentLocation?.shortName ||
                 draft.currentLocation?.address
               }
-              permissionStatus={draft.currentLocation?.permissionStatus}
-              loading={locLoading}
-              errorMessage={locError}
-              onRecenter={() => void resolveCurrentLocation()}
-              onPressRetry={() => void resolveCurrentLocation()}
+              retryLabel={location.action}
+              loading={location.loading}
+              errorMessage={location.message ?? locError}
+              onRecenter={location.retry}
+              onPressRetry={location.retry}
               onPressManualPickup={() =>
                 router.push({
-                  pathname: '/(customer)/confirm-spot',
-                  params: { stage: 'confirm_pickup', returnOnConfirm: 'back' },
+                  pathname: '/(customer)/choose-destination',
+                  params: { field: 'pickup' },
                 } as Href)
               }
               onPressMap={() => router.push('/(customer)/choose-destination' as Href)}

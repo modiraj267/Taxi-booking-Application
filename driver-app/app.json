@@ -21,6 +21,7 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
+      ["expo-location", { "locationWhenInUsePermission": "Allow Taxi Driver to show your position and preview driving routes." }],
       [
         "expo-splash-screen",
         {

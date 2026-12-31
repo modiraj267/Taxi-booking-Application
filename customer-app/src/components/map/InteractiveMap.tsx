@@ -41,6 +41,7 @@ export interface InteractiveMapProps {
   fitBoundsPaddingBottom?: number;
   fixedCenterPin?: 'pickup' | 'drop' | null;
   scrollEnabled?: boolean;
+  onMapMoveStart?: () => void;
   onMapMoveEnd?: (coord: LatLng) => void;
   onRecenter?: () => void;
   onMapPress?: () => void;
@@ -50,7 +51,7 @@ export interface InteractiveMapProps {
   style?: StyleProp<ViewStyle>;
 }
 
-function buildMapLibreHtml(isDark: boolean, accentColor: string): string {
+function buildMapLibreHtml(isDark: boolean, accentColor: string, initial: LatLng, zoom: number): string {
   const tileUrl = isDark
     ? 'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'
     : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -102,8 +103,8 @@ function buildMapLibreHtml(isDark: boolean, accentColor: string): string {
           },
           layers: [{ id: 'osm-tiles', type: 'raster', source: 'osm' }]
         },
-        center: [72.5714, 23.0225],
-        zoom: 14
+        center: [${initial.lng}, ${initial.lat}],
+        zoom: ${zoom}
       });
 
       var markers = [];
@@ -153,6 +154,10 @@ function buildMapLibreHtml(isDark: boolean, accentColor: string): string {
         if (e && e.error && String(e.error.message || '').toLowerCase().includes('failed to fetch')) {
           post({ type: 'tile_error' });
         }
+      });
+
+      map.on('movestart', function () {
+        post({ type: 'movestart' });
       });
 
       map.on('moveend', function () {
@@ -218,7 +223,8 @@ function buildMapLibreHtml(isDark: boolean, accentColor: string): string {
         }
 
         if (boundsPts.length >= 2) {
-          var boundsKey = boundsPts.length + ':' + boundsPts[0].lat.toFixed(4) + ',' + boundsPts[0].lng.toFixed(4) + ':' + boundsPts[boundsPts.length - 1].lat.toFixed(4) + ',' + boundsPts[boundsPts.length - 1].lng.toFixed(4) + ':' + (payload.fitBoundsPaddingBottom || 40);
+          lastCameraKey = '';
+          var boundsKey = (payload.cameraNonce || 0) + ':' + boundsPts.length + ':' + boundsPts[0].lat.toFixed(4) + ',' + boundsPts[0].lng.toFixed(4) + ':' + boundsPts[boundsPts.length - 1].lat.toFixed(4) + ',' + boundsPts[boundsPts.length - 1].lng.toFixed(4) + ':' + (payload.fitBoundsPaddingBottom || 40);
           if (boundsKey !== lastBoundsKey) {
             lastBoundsKey = boundsKey;
             var bounds = new maplibregl.LngLatBounds();
@@ -230,9 +236,15 @@ function buildMapLibreHtml(isDark: boolean, accentColor: string): string {
             });
           }
         } else if (payload.center) {
+          lastBoundsKey = '';
           var camKey = payload.center.lat.toFixed(5) + ',' + payload.center.lng.toFixed(5) + ':' + (payload.zoom || 15) + ':' + (payload.cameraNonce || 0);
           if (camKey !== lastCameraKey) {
             lastCameraKey = camKey;
+            // A pin update echoes the center reported by moveend. Avoid starting another move.
+            var current = map.getCenter();
+            if (Math.abs(current.lat - payload.center.lat) < 0.000001 &&
+                Math.abs(current.lng - payload.center.lng) < 0.000001 &&
+                Math.abs(map.getZoom() - (payload.zoom || 15)) < 0.001) return;
             map.easeTo({
               center: [payload.center.lng, payload.center.lat],
               zoom: payload.zoom || 15,
@@ -266,6 +278,7 @@ export function InteractiveMap({
   fitBoundsPaddingBottom = 48,
   fixedCenterPin = null,
   scrollEnabled = true,
+  onMapMoveStart,
   onMapMoveEnd,
   onRecenter,
   onMapPress,
@@ -280,9 +293,11 @@ export function InteractiveMap({
   const [webLoadError, setWebLoadError] = useState(false);
   const [cameraNonce, setCameraNonce] = useState(0);
 
+  // Keep the document stable while the camera moves.
+  const initial = useRef({ center, zoom }).current;
   const html = useMemo(
-    () => buildMapLibreHtml(isDark, colors.accentDark),
-    [isDark, colors.accentDark],
+    () => buildMapLibreHtml(isDark, colors.accentDark, initial.center, initial.zoom),
+    [isDark, colors.accentDark, initial],
   );
 
   const payload = useMemo(
@@ -334,6 +349,8 @@ export function InteractiveMap({
       if (msg.type === 'ready') {
         setMapReady(true);
         setWebLoadError(false);
+      } else if (msg.type === 'movestart') {
+        onMapMoveStart?.();
       } else if (msg.type === 'moveend' && typeof msg.lat === 'number' && typeof msg.lng === 'number') {
         onMapMoveEnd?.({ lat: msg.lat, lng: msg.lng });
       } else if (msg.type === 'press') {

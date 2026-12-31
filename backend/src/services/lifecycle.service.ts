@@ -673,7 +673,6 @@ export const lifecycleService = {
       relatedAuthEvents: authEvents,
       relatedAuditLogs: auditLogs,
       willDeleteSharedIdentity: willDeleteIdentity,
-      expectedConfirmationText: `DELETE ${userId.slice(0, 8).toUpperCase()}`,
       retentionNote: 'Audit logs are preserved for security and legal accountability (no raw PII secrets stored).',
     };
   },
@@ -682,7 +681,6 @@ export const lifecycleService = {
     userId: string;
     scope: ActionScope;
     reason: string;
-    confirmationText: string;
     actor: AuditActor;
     requestId?: string;
   }) {
@@ -690,12 +688,6 @@ export const lifecycleService = {
       throw forbidden('FORBIDDEN', 'Only Super Admin may permanently delete accounts.');
     }
     const inspection = await this.inspectPermanentDelete(input.userId, input.scope);
-    if (input.confirmationText.trim().toUpperCase() !== inspection.expectedConfirmationText) {
-      throw badRequest(
-        'CONFIRMATION_MISMATCH',
-        `Type exactly "${inspection.expectedConfirmationText}" to confirm permanent deletion.`,
-      );
-    }
 
     const user = await assertUserExists(input.userId);
     await clearRedisOtpKeysForUser(user.phoneE164, user.email, input.scope);

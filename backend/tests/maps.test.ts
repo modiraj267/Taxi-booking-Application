@@ -120,6 +120,22 @@ describe('Maps & Routing API (/api/v1/maps)', () => {
     expect(tooManyStops.status).toBe(400);
   });
 
+  it('Returns the nearest namesake even when the first candidate fills the limit', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+      features: [75, 72.58].map((lng, index) => ({
+        geometry: { coordinates: [lng, 23.02] },
+        properties: { osm_type: 'N', osm_id: index + 1, name: 'City Mall' },
+      })),
+    })));
+    const token = makeToken('namesakes', 'DRIVER');
+    const result = await request(app)
+      .get('/api/v1/maps/autocomplete?q=City%20Mall&lat=23.02&lng=72.57&limit=1')
+      .set('Authorization', 'Bearer ' + token)
+      .set('X-App-Type', 'DRIVER');
+    expect(result.status).toBe(200);
+    expect(result.body.items.map((item: { lng: number }) => item.lng)).toEqual([72.58]);
+  });
+
   it('Normalizes OSM IDs, deduplicates Photon autocomplete results, biases location, and caches', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(

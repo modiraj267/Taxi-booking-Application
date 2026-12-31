@@ -62,7 +62,6 @@ export function AccountActionDialog({
     const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
     return d.toISOString().slice(0, 16);
   });
-  const [confirmationText, setConfirmationText] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
   const [preview, setPreview] = useState<PermanentDeletePreview | null>(null);
   const [busy, setBusy] = useState(false);
@@ -73,7 +72,6 @@ export function AccountActionDialog({
     setScope(defaultScope);
     setReason('');
     setInternalNote('');
-    setConfirmationText('');
     setAdminPassword('');
     setError(null);
     setPreview(null);
@@ -102,7 +100,6 @@ export function AccountActionDialog({
         const res = await adminApi.permanentDeleteUser(userId, {
           scope,
           reason: reason.trim(),
-          confirmationText: confirmationText.trim(),
         });
         onSuccess(res.message);
       } else if (action === 'BLOCK') {
@@ -224,27 +221,16 @@ export function AccountActionDialog({
           )}
 
           {action === 'PERMANENT_DELETE' && (
-            <>
-              <TextField
-                label={`Type "${preview?.expectedConfirmationText ?? `DELETE ${userId.slice(0, 8).toUpperCase()}`}" to confirm`}
-                size="small"
-                autoComplete="off"
-                name="confirm-delete-phrase"
-                value={confirmationText}
-                onChange={(e) => setConfirmationText(e.target.value)}
-                fullWidth
-              />
-              <TextField
-                label="Admin Password (Reauthentication)"
-                type="password"
-                size="small"
-                autoComplete="new-password"
-                name="admin-reauth-password"
-                value={adminPassword}
-                onChange={(e) => setAdminPassword(e.target.value)}
-                fullWidth
-              />
-            </>
+            <TextField
+              label="Admin Password (Reauthentication)"
+              type="password"
+              size="small"
+              autoComplete="new-password"
+              name="admin-reauth-password"
+              value={adminPassword}
+              onChange={(e) => setAdminPassword(e.target.value)}
+              fullWidth
+            />
           )}
 
           {error && <Alert severity="error">{error}</Alert>}

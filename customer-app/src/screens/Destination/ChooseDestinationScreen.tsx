@@ -1,5 +1,6 @@
+import { InteractiveMap } from '../../components/map/InteractiveMap';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter, type Href } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -19,7 +20,6 @@ import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
 import {
   useLazyAutocompletePlacesQuery,
-  useLazyGetPlaceDetailsQuery,
   type AutocompletePlaceItem,
 } from '../../services/api/mapsApi';
 import { useAppDispatch, useAppSelector } from '../../store';
@@ -43,16 +43,17 @@ export function ChooseDestinationScreen() {
   const { colors } = useAppTheme();
   const draft = useAppSelector((s) => s.bookingDraft);
 
-  const [focusedField, setFocusedField] = useState<ActiveField>({ type: 'destination' });
+  const { field } = useLocalSearchParams<{ field?: string }>();
+  const [focusedField, setFocusedField] = useState<ActiveField>({
+    type: field === 'pickup' ? 'pickup' : 'destination',
+  });
   const [sheet, setSheet] = useState<{ title: string; message: string } | null>(null);
   const [suggestions, setSuggestions] = useState<AutocompletePlaceItem[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
-  const [selectingPlaceId, setSelectingPlaceId] = useState<string | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
 
   const [triggerAutocomplete] = useLazyAutocompletePlacesQuery();
-  const [triggerPlaceDetails] = useLazyGetPlaceDetailsQuery();
 
   const activeQueryRef = useRef<{ abort: () => void } | null>(null);
   const requestSeqRef = useRef(0);
@@ -78,16 +79,21 @@ export function ChooseDestinationScreen() {
     }
   }, [dispatch, draft.currentLocation, draft.pickup.isManual, draft.pickup.label]);
 
-  const activeQueryText =
-    focusedField.type === 'pickup'
-      ? draft.pickup.label
-      : focusedField.type === 'destination'
-        ? draft.destination.label
-        : (draft.stops[focusedField.index]?.label ?? '');
+  const activePlace = focusedField.type === 'stop'
+    ? draft.stops[focusedField.index]
+    : draft[focusedField.type];
+  const activeQueryText = activePlace?.lat == null ? activePlace?.label ?? '' : '';
+  const gps = draft.currentLocation?.permissionStatus === 'granted' ? draft.currentLocation : null;
+  const biasLat = draft.pickup.lat ?? gps?.lat;
+  const biasLng = draft.pickup.lng ?? gps?.lng;
 
   useEffect(() => {
     const q = activeQueryText.trim();
-    if (q.length < 3) {
+    const seq = ++requestSeqRef.current;
+    setSuggestions([]);
+    setHasSearched(false);
+    setSearchError(null);
+    if (q.length < 2) {
       activeQueryRef.current?.abort();
       activeQueryRef.current = null;
       setSuggestions([]);
@@ -98,19 +104,11 @@ export function ChooseDestinationScreen() {
     }
 
     const timer = setTimeout(() => {
-      activeQueryRef.current?.abort();
-      const seq = ++requestSeqRef.current;
-      setSearchLoading(true);
-      setSearchError(null);
-
-      const biasLat = draft.pickup.lat ?? draft.currentLocation?.lat ?? undefined;
-      const biasLng = draft.pickup.lng ?? draft.currentLocation?.lng ?? undefined;
-
       const req = triggerAutocomplete({
         q,
         lat: typeof biasLat === 'number' ? biasLat : undefined,
         lng: typeof biasLng === 'number' ? biasLng : undefined,
-        limit: 6,
+        limit: 10,
       });
       activeQueryRef.current = req;
 
@@ -138,14 +136,12 @@ export function ChooseDestinationScreen() {
         });
     }, 350);
 
-    return () => clearTimeout(timer);
-  }, [activeQueryText, draft.currentLocation?.lat, draft.currentLocation?.lng, draft.pickup.lat, draft.pickup.lng, triggerAutocomplete]);
-
-  useEffect(() => {
     return () => {
+      clearTimeout(timer);
+      ++requestSeqRef.current;
       activeQueryRef.current?.abort();
     };
-  }, []);
+  }, [activeQueryText, focusedField, biasLat, biasLng, triggerAutocomplete]);
 
   const applyFieldPatch = (
     field: ActiveField,
@@ -168,39 +164,13 @@ export function ChooseDestinationScreen() {
     }
   };
 
-  const handleSelectSuggestion = async (item: AutocompletePlaceItem) => {
-    const targetField = focusedField;
-    activeQueryRef.current?.abort();
-    setSelectingPlaceId(item.placeId);
-    setSearchError(null);
-
-    try {
-      const details = await triggerPlaceDetails({ placeId: item.placeId }).unwrap();
-      applyFieldPatch(targetField, {
-        label: details.name || item.title,
-        address: details.address || item.address,
-        placeId: details.placeId,
-        city: details.city,
-        postalCode: details.postalCode,
-        lat: details.lat,
-        lng: details.lng,
-      });
-    } catch {
-      applyFieldPatch(targetField, {
-        label: item.title,
-        address: item.address,
-        placeId: item.placeId,
-        city: item.city,
-        postalCode: item.postalCode,
-        lat: item.lat,
-        lng: item.lng,
-      });
-    } finally {
-      setSelectingPlaceId(null);
-      setSuggestions([]);
-      setHasSearched(false);
-      Keyboard.dismiss();
-    }
+  const handleSelectSuggestion = (item: AutocompletePlaceItem) => {
+    applyFieldPatch(focusedField, {
+      label: item.title, address: item.address, placeId: item.placeId,
+      city: item.city, postalCode: item.postalCode, lat: item.lat, lng: item.lng,
+    });
+    setSuggestions([]);
+    Keyboard.dismiss();
   };
 
   const openInfo = (title: string, message: string) => {
@@ -245,7 +215,8 @@ export function ChooseDestinationScreen() {
               ]}
             >
               <View style={[styles.pickupRing, { borderColor: colors.accentDark }]} />
-              <TextInput
+              <TextInput maxLength={120} autoCorrect={false}
+                autoFocus={field === 'pickup'}
                 value={draft.pickup.label}
                 onChangeText={(txt) =>
                   dispatch(setPickup({ label: txt, lat: null, lng: null, placeId: null, isManual: true }))
@@ -296,7 +267,7 @@ export function ChooseDestinationScreen() {
                 <View style={[styles.stopBadge, { backgroundColor: colors.textPrimary }]}>
                   <Text style={styles.stopBadgeText}>{idx + 1}</Text>
                 </View>
-                <TextInput
+                <TextInput maxLength={120} autoCorrect={false}
                   value={stop.label}
                   onChangeText={(txt) =>
                     dispatch(
@@ -333,7 +304,7 @@ export function ChooseDestinationScreen() {
               ]}
             >
               <Ionicons name="location" size={18} color={colors.error} />
-              <TextInput
+              <TextInput maxLength={120} autoCorrect={false}
                 value={draft.destination.label}
                 onChangeText={(txt) =>
                   dispatch(
@@ -420,18 +391,14 @@ export function ChooseDestinationScreen() {
                   ]}
                 >
                   <View style={[styles.actionIcon, { backgroundColor: colors.surfaceSunken }]}>
-                    {selectingPlaceId === item.placeId ? (
-                      <ActivityIndicator size="small" color={colors.accentDark} />
-                    ) : (
-                      <Ionicons name="location-outline" size={18} color={colors.accentDark} />
-                    )}
+                    <Ionicons name="location-outline" size={18} color={colors.accentDark} />
                   </View>
                   <View style={styles.suggestionBody}>
                     <Text style={[styles.savedTitle, { color: colors.textPrimary }]} numberOfLines={1}>
                       {item.title}
                     </Text>
                     <Text style={[styles.savedSub, { color: colors.textSecondary }]} numberOfLines={2}>
-                      {item.subtitle || item.address}
+                      {item.address || item.subtitle}
                     </Text>
                   </View>
                   {typeof item.distanceMeters === 'number' ? (
@@ -442,14 +409,31 @@ export function ChooseDestinationScreen() {
                 </Pressable>
               ))}
             </View>
-          ) : hasSearched && activeQueryText.trim().length >= 3 ? (
+          ) : hasSearched && activeQueryText.trim().length >= 2 ? (
             <View style={[styles.statusCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <Ionicons name="search-outline" size={18} color={colors.textMuted} />
               <Text style={[styles.statusText, { color: colors.textSecondary }]}>
-                No places found. Try a broader name or set location on map.
+                No places found. Add a city or postcode, or choose a point on the map.
               </Text>
             </View>
           ) : null}
+
+          {activePlace?.lat != null && activePlace.lng != null && (
+            <View>
+              <InteractiveMap
+                style={{ height: 164, borderRadius: radii.card, overflow: 'hidden' }}
+                center={{ lat: activePlace.lat, lng: activePlace.lng }}
+                {...(focusedField.type === 'pickup'
+                  ? { pickup: { lat: activePlace.lat, lng: activePlace.lng } }
+                  : { destination: { lat: activePlace.lat, lng: activePlace.lng } })}
+                scrollEnabled={false}
+                onMapPress={openMapPicker}
+              />
+              <Text style={[styles.savedSub, { color: colors.textSecondary }]} numberOfLines={2}>
+                {activePlace.address || activePlace.label}
+              </Text>
+            </View>
+          )}
 
           <Pressable
             onPress={openMapPicker}
@@ -463,7 +447,7 @@ export function ChooseDestinationScreen() {
               <Ionicons name="map-outline" size={20} color={colors.textSecondary} />
             </View>
             <Text style={[styles.mapActionText, { color: colors.textSecondary }]}>
-              Set Location on map
+              {activePlace?.lat != null ? 'Adjust pin on map' : 'Choose on map'}
             </Text>
           </Pressable>
 

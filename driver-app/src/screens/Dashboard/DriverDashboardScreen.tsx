@@ -1,9 +1,10 @@
+import { DriverMap } from './DriverMap';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -50,7 +51,7 @@ export function DriverDashboardScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       {activeTab === 'home' ? (
-        <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
+        <View style={[styles.container, { flex: 1 }]}>
           <View style={styles.header}>
             <View style={styles.headerLeft}>
               <View style={styles.avatar}>
@@ -70,50 +71,8 @@ export function DriverDashboardScreen() {
             </View>
           </View>
 
-          <View style={styles.statsRow}>
-            <View style={styles.statCard}>
-              <Text style={styles.statValue}>₹0</Text>
-              <Text style={styles.statLabel}>Overall Earning</Text>
-            </View>
-            <View style={styles.statCard}>
-              <Text style={styles.statValue}>0</Text>
-              <Text style={styles.statLabel}>Today Booking</Text>
-            </View>
-          </View>
-
-          <View style={styles.verifyBanner}>
-            <View style={styles.verifyIcon}>
-              <Ionicons name="shield-outline" size={22} color={colors.accentDark} />
-            </View>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={styles.verifyTitle}>Verification Required</Text>
-              <Text style={styles.verifySub}>
-                Status: {statusLabel}. Document KYC & vehicle onboarding open in the next phase.
-              </Text>
-            </View>
-          </View>
-
-          <Text style={styles.sectionTitle}>New Request</Text>
-          <View style={styles.requestCard}>
-            <View style={styles.requestTop}>
-              <Text style={styles.requestTitle}>No active requests</Text>
-              <View style={styles.soonBadge}>
-                <Text style={styles.soonBadgeText}>Coming Soon</Text>
-              </View>
-            </View>
-            <Text style={styles.requestSub}>
-              Going online and accepting passenger ride requests will unlock after driver KYC verification launches.
-            </Text>
-            <View style={styles.requestActions}>
-              <View style={styles.declineFake}>
-                <Text style={styles.declineFakeText}>Decline</Text>
-              </View>
-              <View style={styles.acceptFake}>
-                <Text style={styles.acceptFakeText}>Accept</Text>
-              </View>
-            </View>
-          </View>
-        </ScrollView>
+          <DriverMap />
+        </View>
       ) : activeTab === 'trips' ? (
         <View style={styles.centeredTab}>
           <View style={styles.emptyIconCircle}>
@@ -242,19 +201,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.borderStrong,
   },
-  statsRow: { flexDirection: 'row', gap: spacing.md },
-  statCard: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderRadius: radii.control,
-    borderWidth: 1.2,
-    borderColor: colors.accentDark,
-    paddingVertical: spacing.lg,
-    alignItems: 'center',
-    gap: 4,
-  },
-  statValue: { fontSize: 20, fontWeight: '700', color: colors.textPrimary },
-  statLabel: { ...typography.meta, color: colors.textSecondary },
   verifyBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -275,55 +221,6 @@ const styles = StyleSheet.create({
   },
   verifyTitle: { ...typography.bodyMedium, color: colors.accentDark },
   verifySub: { ...typography.meta, color: colors.textSecondary },
-  sectionTitle: { ...typography.heading, fontSize: 17, fontWeight: '700', color: colors.textPrimary },
-  requestCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.card,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    padding: spacing.lg,
-    gap: spacing.md,
-    ...shadows.card,
-  },
-  requestTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  requestTitle: { ...typography.heading, color: colors.textPrimary },
-  soonBadge: {
-    backgroundColor: colors.accentSoft,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
-    borderRadius: radii.pill,
-  },
-  soonBadgeText: { fontSize: 11, fontWeight: '600', color: colors.accentDark },
-  requestSub: { ...typography.meta, color: colors.textSecondary, lineHeight: 19 },
-  requestActions: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    opacity: 0.45,
-  },
-  declineFake: {
-    flex: 1,
-    minHeight: 42,
-    borderRadius: radii.sm,
-    borderWidth: 1.2,
-    borderColor: colors.error,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  declineFakeText: { fontSize: 14, fontWeight: '600', color: colors.error },
-  acceptFake: {
-    flex: 1,
-    minHeight: 42,
-    borderRadius: radii.sm,
-    backgroundColor: colors.accentDark,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  acceptFakeText: { fontSize: 14, fontWeight: '600', color: colors.textInverse },
   centeredTab: {
     flex: 1,
     alignItems: 'center',

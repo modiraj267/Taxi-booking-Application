@@ -5,13 +5,12 @@ import { useAppTheme } from '../../theme/ThemeContext';
 import type { LatLng } from '../../utils/maps';
 import { InteractiveMap } from '../map/InteractiveMap';
 
-const DEFAULT_CENTER: LatLng = { lat: 23.0225, lng: 72.5714 };
 
 export function LocationPreview({
   center,
   currentLocation,
   addressLabel,
-  permissionStatus,
+  retryLabel,
   loading,
   errorMessage,
   onRecenter,
@@ -22,7 +21,7 @@ export function LocationPreview({
   center?: LatLng | null;
   currentLocation?: LatLng | null;
   addressLabel?: string;
-  permissionStatus?: 'unknown' | 'granted' | 'denied' | 'disabled';
+  retryLabel?: string;
   loading?: boolean;
   errorMessage?: string | null;
   onRecenter?: () => void;
@@ -31,13 +30,13 @@ export function LocationPreview({
   onPressManualPickup?: () => void;
 }) {
   const { colors } = useAppTheme();
-  const resolvedCenter = center ?? currentLocation ?? DEFAULT_CENTER;
+  const resolvedCenter = center ?? currentLocation;
 
   return (
     <View style={styles.wrap}>
       <View style={styles.headerRow}>
         <Text style={[styles.heading, { color: colors.textPrimary }]} accessibilityRole="header">
-          Your Location
+          {center ? 'Pickup location' : 'Your location'}
         </Text>
         {addressLabel ? (
           <Text style={[styles.addressBadge, { color: colors.textSecondary }]} numberOfLines={1}>
@@ -46,7 +45,7 @@ export function LocationPreview({
         ) : null}
       </View>
 
-      {permissionStatus === 'denied' || permissionStatus === 'disabled' ? (
+      {!resolvedCenter || errorMessage ? (
         <View
           style={[
             styles.noticeCard,
@@ -55,14 +54,12 @@ export function LocationPreview({
         >
           <Ionicons name="location-outline" size={18} color={colors.accentDark} />
           <Text style={[styles.noticeText, { color: colors.textPrimary }]}>
-            {permissionStatus === 'denied'
-              ? 'Location permission denied. Enable it in settings or set your pickup manually.'
-              : 'GPS is disabled on your device. Turn on location services or set pickup manually.'}
+            {loading ? 'Finding your location...' : errorMessage || 'Select a pickup point.'}
           </Text>
           <View style={styles.noticeActions}>
-            {onPressRetry ? (
+            {onPressRetry && !loading ? (
               <Pressable onPress={onPressRetry} hitSlop={6}>
-                <Text style={[styles.noticeLink, { color: colors.accentDark }]}>Retry</Text>
+                <Text style={[styles.noticeLink, { color: colors.accentDark }]}>{retryLabel || 'Retry'}</Text>
               </Pressable>
             ) : null}
             {onPressManualPickup ? (
@@ -74,7 +71,7 @@ export function LocationPreview({
         </View>
       ) : null}
 
-      <View
+      {resolvedCenter ? <View
         style={[
           styles.mapCard,
           { borderColor: colors.border, backgroundColor: colors.surfaceSunken },
@@ -88,10 +85,9 @@ export function LocationPreview({
           onRecenter={onRecenter}
           onMapPress={onPressMap}
           loading={loading}
-          errorMessage={errorMessage}
           onRetry={onPressRetry}
         />
-      </View>
+      </View> : null}
     </View>
   );
 }
