@@ -4,6 +4,7 @@ import { connectMongo, disconnectMongo } from './config/database';
 import { getEnv, isSwaggerEnabled } from './config/env';
 import { logger } from './config/logger';
 import { disconnectRedis, getConnectedRedis } from './config/redis';
+import { attachSocketServer, closeSocketServer } from './realtime/socket';
 import { otpService } from './services/otp.service';
 
 async function bootstrap() {
@@ -13,6 +14,7 @@ async function bootstrap() {
   const app = createApp();
   const server = http.createServer(app);
   server.requestTimeout = env.REQUEST_TIMEOUT_MS;
+  attachSocketServer(server);
 
   try {
     await connectMongo();
@@ -44,6 +46,7 @@ async function bootstrap() {
 
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'Shutting down gracefully');
+    await closeSocketServer();
     server.close(async () => {
       await Promise.allSettled([disconnectMongo(), disconnectRedis()]);
       process.exit(0);

@@ -49,6 +49,14 @@ export function tooManyRequests(code: ApiErrorCode, message: string, retryAfterS
   return new ApiError(429, code, message, { retryAfterSeconds });
 }
 
+export function unprocessableEntity(code: ApiErrorCode, message: string, details?: unknown): ApiError {
+  return new ApiError(422, code, message, { details });
+}
+
+export function badGateway(code: ApiErrorCode, message: string): ApiError {
+  return new ApiError(502, code, message);
+}
+
 export function serviceUnavailable(code: ApiErrorCode, message: string): ApiError {
   return new ApiError(503, code, message);
 }

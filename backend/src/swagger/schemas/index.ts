@@ -60,4 +60,69 @@ export const swaggerSchemas = {
       role: { type: 'string', enum: ['SUPER_ADMIN', 'ADMIN', 'READ_ONLY'] },
     },
   },
+  CoordPoint: {
+    type: 'object',
+    required: ['lat', 'lng'],
+    properties: {
+      lat: { type: 'number', example: 23.0225 },
+      lng: { type: 'number', example: 72.5714 },
+    },
+  },
+  PlaceSuggestion: {
+    type: 'object',
+    properties: {
+      placeId: { type: 'string', example: 'osm:N12345' },
+      title: { type: 'string', example: 'SVP International Airport' },
+      subtitle: { type: 'string', example: 'Hansol, Ahmedabad, Gujarat' },
+      address: { type: 'string' },
+      city: { type: 'string', nullable: true, example: 'Ahmedabad' },
+      postalCode: { type: 'string', nullable: true, example: '380003' },
+      lat: { type: 'number', example: 23.0734 },
+      lng: { type: 'number', example: 72.6266 },
+      distanceMeters: { type: 'integer', nullable: true, example: 8200 },
+    },
+  },
+  PlaceDetails: {
+    type: 'object',
+    properties: {
+      placeId: { type: 'string', example: 'osm:N12345' },
+      name: { type: 'string', example: 'SVP International Airport' },
+      address: { type: 'string' },
+      city: { type: 'string', nullable: true, example: 'Ahmedabad' },
+      postalCode: { type: 'string', nullable: true, example: '380003' },
+      lat: { type: 'number', example: 23.0734 },
+      lng: { type: 'number', example: 72.6266 },
+    },
+  },
+  ReverseGeocodeResult: {
+    type: 'object',
+    properties: {
+      address: { type: 'string', example: 'SG Highway, Bodakdev, Ahmedabad' },
+      shortName: { type: 'string', example: 'Bodakdev' },
+      city: { type: 'string', nullable: true, example: 'Ahmedabad' },
+      postalCode: { type: 'string', nullable: true, example: '380054' },
+      lat: { type: 'number', example: 23.0225 },
+      lng: { type: 'number', example: 72.5714 },
+    },
+  },
+  RouteResult: {
+    type: 'object',
+    properties: {
+      distanceMeters: { type: 'integer', example: 11400 },
+      durationSeconds: { type: 'integer', example: 1620 },
+      polyline: { type: 'string', example: '_piFpsU_ulLnnqC...' },
+    },
+  },
+  NearbyDriver: {
+    type: 'object',
+    properties: {
+      driverId: { type: 'string', example: 'd_1' },
+      category: { type: 'string', enum: ['BIKE', 'AUTO', 'MINI', 'SEDAN', 'SUV'] },
+      lat: { type: 'number', example: 23.024 },
+      lng: { type: 'number', example: 72.575 },
+      heading: { type: 'number', example: 120 },
+      distanceMeters: { type: 'integer', example: 420 },
+      etaSeconds: { type: 'integer', example: 60 },
+    },
+  },
 };

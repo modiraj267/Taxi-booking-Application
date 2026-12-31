@@ -592,4 +592,142 @@ export const swaggerPaths: Record<string, Record<string, unknown>> = {
     get: { tags: ['Admin System'], summary: 'Get editable settings and read-only security policies', security: adminSec, responses: { 200: { description: 'Settings' } } },
     patch: { tags: ['Admin System'], summary: 'Update controlled platform settings', security: adminSec, responses: { 200: { description: 'Updated settings' } } },
   },
+  '/maps/autocomplete': {
+    get: {
+      tags: ['Maps'],
+      summary: 'Search pickup/drop address suggestions via OpenStreetMap Nominatim (cached)',
+      security: mobileSec,
+      parameters: [
+        { name: 'q', in: 'query', required: true, schema: { type: 'string', minLength: 2, maxLength: 120 }, example: 'ahmedabad airport' },
+        { name: 'lat', in: 'query', schema: { type: 'number', minimum: -90, maximum: 90 }, example: 23.0225 },
+        { name: 'lng', in: 'query', schema: { type: 'number', minimum: -180, maximum: 180 }, example: 72.5714 },
+        { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 10, default: 6 } },
+      ],
+      responses: {
+        200: { description: 'Place suggestions', content: { 'application/json': { schema: { type: 'object', properties: { items: { type: 'array', items: { $ref: '#/components/schemas/PlaceSuggestion' } } } } } } },
+        400: err('Validation error'),
+        401: err('Unauthorized'),
+        429: err('Rate limit exceeded'),
+        502: err('Map provider unavailable'),
+      },
+    },
+  },
+  '/maps/place-details': {
+    get: {
+      tags: ['Maps'],
+      summary: 'Resolve OSM placeId (osm:N123 / osm:W123 / osm:R123) to exact coordinates & address',
+      security: mobileSec,
+      parameters: [
+        { name: 'placeId', in: 'query', required: true, schema: { type: 'string', pattern: '^osm:[NWR]\\d+$' }, example: 'osm:N12345' },
+      ],
+      responses: {
+        200: { description: 'Place details', content: { 'application/json': { schema: { $ref: '#/components/schemas/PlaceDetails' } } } },
+        400: err('Invalid placeId'),
+        401: err('Unauthorized'),
+        404: err('Place not found'),
+        502: err('Map provider unavailable'),
+      },
+    },
+  },
+  '/maps/reverse-geocode': {
+    get: {
+      tags: ['Maps'],
+      summary: 'Convert latitude/longitude to a formatted street address',
+      security: mobileSec,
+      parameters: [
+        { name: 'lat', in: 'query', required: true, schema: { type: 'number', minimum: -90, maximum: 90 }, example: 23.0225 },
+        { name: 'lng', in: 'query', required: true, schema: { type: 'number', minimum: -180, maximum: 180 }, example: 72.5714 },
+      ],
+      responses: {
+        200: { description: 'Reverse geocoded address', content: { 'application/json': { schema: { $ref: '#/components/schemas/ReverseGeocodeResult' } } } },
+        400: err('Invalid coordinates'),
+        401: err('Unauthorized'),
+        502: err('Map provider unavailable'),
+      },
+    },
+  },
+  '/maps/route': {
+    post: {
+      tags: ['Maps'],
+      summary: 'Compute driving route polyline, distance (m), and ETA (s) via OSRM',
+      security: mobileSec,
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              required: ['origin', 'destination'],
+              properties: {
+                origin: { $ref: '#/components/schemas/CoordPoint' },
+                destination: { $ref: '#/components/schemas/CoordPoint' },
+                stops: { type: 'array', maxItems: 5, items: { $ref: '#/components/schemas/CoordPoint' } },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        200: { description: 'Driving route', content: { 'application/json': { schema: { $ref: '#/components/schemas/RouteResult' } } } },
+        400: err('Invalid coordinates or stops'),
+        401: err('Unauthorized'),
+        422: err('No drivable route found'),
+        502: err('Routing provider unavailable'),
+      },
+    },
+  },
+  '/maps/nearby-drivers': {
+    get: {
+      tags: ['Maps'],
+      summary: 'Query live nearby drivers from Redis GEO index (Customer app only)',
+      security: mobileSec,
+      parameters: [
+        { name: 'lat', in: 'query', required: true, schema: { type: 'number', minimum: -90, maximum: 90 }, example: 23.0225 },
+        { name: 'lng', in: 'query', required: true, schema: { type: 'number', minimum: -180, maximum: 180 }, example: 72.5714 },
+        { name: 'radiusMeters', in: 'query', schema: { type: 'number', minimum: 100, maximum: 10000, default: 3000 } },
+        { name: 'category', in: 'query', schema: { type: 'string', enum: ['ALL', 'BIKE', 'AUTO', 'MINI', 'SEDAN', 'SUV'], default: 'ALL' } },
+      ],
+      responses: {
+        200: { description: 'Nearby drivers list', content: { 'application/json': { schema: { type: 'object', properties: { drivers: { type: 'array', items: { $ref: '#/components/schemas/NearbyDriver' } } } } } } },
+        400: err('Validation error'),
+        401: err('Unauthorized'),
+        403: err('Customer app only'),
+        503: err('Location store unavailable'),
+      },
+    },
+  },
+  '/drivers/me/location': {
+    post: {
+      tags: ['Maps'],
+      summary: 'Driver live GPS HTTP fallback ping (used when Socket.IO is disconnected)',
+      security: mobileSec,
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              required: ['lat', 'lng'],
+              properties: {
+                lat: { type: 'number', minimum: -90, maximum: 90, example: 23.023 },
+                lng: { type: 'number', minimum: -180, maximum: 180, example: 72.572 },
+                heading: { type: 'number', minimum: 0, maximum: 360, example: 90 },
+                speedKmh: { type: 'number', minimum: 0, maximum: 250, example: 28 },
+                accuracy: { type: 'number', minimum: 0, maximum: 5000, example: 8 },
+                category: { type: 'string', enum: ['BIKE', 'AUTO', 'MINI', 'SEDAN', 'SUV'], default: 'MINI' },
+                rideId: { type: 'string' },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        204: { description: 'Driver location updated' },
+        400: err('Invalid coordinates'),
+        401: err('Unauthorized'),
+        403: err('Driver app only or verification required'),
+        503: err('Location store unavailable'),
+      },
+    },
+  },
 };

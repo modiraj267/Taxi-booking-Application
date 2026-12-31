@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -14,25 +14,47 @@ import {
 import { AvailabilitySheet } from '../../components/AvailabilitySheet';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
-import { MapCanvas } from '../../components/map/MapCanvas';
+import { OsmMapView } from '../../components/map/OsmMapView';
 import { VehicleCard } from '../../components/VehicleCard';
+import { useNearbyDriversSocket } from '../../hooks/useNearbyDriversSocket';
+import { useScreenFocused } from '../../hooks/useScreenFocused';
+import { useComputeRouteMutation } from '../../services/api/mapsApi';
 import { useAppDispatch, useAppSelector } from '../../store';
 import {
   setPromoCode,
+  setRouteSummary,
   setScheduledAtLabel,
   setSelectedVehicle,
+  type VehicleTypeKey,
 } from '../../store/slices/bookingDraftSlice';
 import { radii, shadows, spacing, typography } from '../../theme';
 import { useAppTheme } from '../../theme/ThemeContext';
+import { formatDistanceLabel, formatDurationLabel } from '../../utils/geo';
 
 const AUTO_IMG = require('../../assets/images/local-ride-auto.png');
+
+const VEHICLES: Array<{
+  key: VehicleTypeKey;
+  title: string;
+  seatsLabel: string;
+  icon?: keyof typeof Ionicons.glyphMap;
+  useAutoImg?: boolean;
+}> = [
+  { key: 'BIKE', title: 'Bike', seatsLabel: '1 seat', icon: 'bicycle' },
+  { key: 'AUTO', title: 'Auto', seatsLabel: '3 seats', useAutoImg: true },
+  { key: 'MINI', title: 'Mini', seatsLabel: '4 seats', icon: 'car' },
+  { key: 'SEDAN', title: 'Sedan', seatsLabel: '4 seats', icon: 'car-sport' },
+  { key: 'SUV', title: 'SUV', seatsLabel: '6 seats', icon: 'bus-outline' },
+];
 
 export function ChooseRideScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const isFocused = useScreenFocused();
   const params = useLocalSearchParams<{ mode?: string }>();
   const { colors } = useAppTheme();
   const draft = useAppSelector((s) => s.bookingDraft);
+  const [computeRoute, { isLoading: routeLoading }] = useComputeRouteMutation();
 
   const [scheduleMode, setScheduleMode] = useState(
     params.mode === 'schedule' || Boolean(draft.scheduledAtLabel),
@@ -43,12 +65,73 @@ export function ChooseRideScreen() {
   const [scheduleInput, setScheduleInput] = useState(draft.scheduledAtLabel ?? '');
   const [sheet, setSheet] = useState<{ title: string; message: string } | null>(null);
 
+  const pickupCoord =
+    draft.pickup.lat !== null && draft.pickup.lng !== null
+      ? { lat: draft.pickup.lat, lng: draft.pickup.lng, title: draft.pickup.label || 'Pickup' }
+      : null;
+  const dropCoord =
+    draft.destination.lat !== null && draft.destination.lng !== null
+      ? {
+          lat: draft.destination.lat,
+          lng: draft.destination.lng,
+          title: draft.destination.label || 'Drop',
+        }
+      : null;
+
+  useEffect(() => {
+    if (!pickupCoord || !dropCoord || draft.routePolyline) return;
+    let cancelled = false;
+    computeRoute({
+      origin: { lat: pickupCoord.lat, lng: pickupCoord.lng },
+      destination: { lat: dropCoord.lat, lng: dropCoord.lng },
+    })
+      .unwrap()
+      .then((res) => {
+        if (!cancelled) {
+          dispatch(
+            setRouteSummary({
+              polyline: res.polyline,
+              distanceMeters: res.distanceMeters,
+              durationSeconds: res.durationSeconds,
+            }),
+          );
+        }
+      })
+      .catch(() => {
+        // Keep straight fallback markers visible if OSRM is unreachable.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    pickupCoord?.lat,
+    pickupCoord?.lng,
+    dropCoord?.lat,
+    dropCoord?.lng,
+    draft.routePolyline,
+    computeRoute,
+    dispatch,
+  ]);
+
+  const { drivers } = useNearbyDriversSocket({
+    lat: pickupCoord?.lat ?? null,
+    lng: pickupCoord?.lng ?? null,
+    radiusMeters: 4000,
+    category: 'ALL',
+    enabled: isFocused && Boolean(pickupCoord),
+  });
+
   const applyScheduleSlot = () => {
     const trimmed = scheduleInput.trim();
     dispatch(setScheduledAtLabel(trimmed || 'Schedule time selected'));
     setScheduleMode(true);
     setScheduleModalOpen(false);
   };
+
+  const routeBadge =
+    draft.distanceMeters !== null && draft.durationSeconds !== null
+      ? `${formatDistanceLabel(draft.distanceMeters)} · ${formatDurationLabel(draft.durationSeconds)}`
+      : undefined;
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
@@ -74,15 +157,15 @@ export function ChooseRideScreen() {
       />
 
       <View style={styles.mapWrap}>
-        <MapCanvas
-          showRoute
-          showVehicleOnRoute
-          pickup={{ xRatio: draft.pickup.xRatio, yRatio: draft.pickup.yRatio }}
-          drop={{
-            xRatio: draft.destination.xRatio,
-            yRatio: draft.destination.yRatio,
-            badgeLabel: draft.destination.label.trim() || 'Drop Location',
-          }}
+        <OsmMapView
+          interactive
+          fitToRoute={Boolean(pickupCoord && dropCoord)}
+          pickup={pickupCoord}
+          drop={dropCoord}
+          routePolyline={draft.routePolyline}
+          nearbyDrivers={drivers}
+          loading={routeLoading}
+          hintBadge={routeBadge}
           onRecenter={() =>
             router.push({
               pathname: '/(customer)/confirm-spot',
@@ -94,24 +177,27 @@ export function ChooseRideScreen() {
 
       <View style={[styles.bottomArea, { backgroundColor: colors.surface }]}>
         <ScrollView contentContainerStyle={styles.vehiclesWrap} showsVerticalScrollIndicator={false}>
-          <VehicleCard
-            title="Auto"
-            seatsLabel="3 seats"
-            fareLabel="Fare API pending"
-            etaLabel="ETA --"
-            selected={draft.selectedVehicle === 'auto'}
-            imageSource={AUTO_IMG}
-            onPress={() => dispatch(setSelectedVehicle('auto'))}
-          />
-          <VehicleCard
-            title="Car"
-            seatsLabel="4 seats"
-            fareLabel="Fare API pending"
-            etaLabel="ETA --"
-            selected={draft.selectedVehicle === 'car'}
-            fallbackIcon="car-sport"
-            onPress={() => dispatch(setSelectedVehicle('car'))}
-          />
+          {VEHICLES.map((v) => {
+            const nearest = drivers.find((d) => d.category === v.key);
+            const etaLabel = nearest
+              ? `${Math.max(1, Math.round(nearest.etaSeconds / 60))} min`
+              : draft.durationSeconds !== null
+                ? formatDurationLabel(draft.durationSeconds)
+                : 'ETA --';
+            return (
+              <VehicleCard
+                key={v.key}
+                title={v.title}
+                seatsLabel={v.seatsLabel}
+                fareLabel="Fare API pending"
+                etaLabel={etaLabel}
+                selected={draft.selectedVehicle === v.key}
+                imageSource={v.useAutoImg ? AUTO_IMG : undefined}
+                fallbackIcon={v.icon}
+                onPress={() => dispatch(setSelectedVehicle(v.key))}
+              />
+            );
+          })}
         </ScrollView>
 
         <View style={[styles.optionsBlock, { borderTopColor: colors.border }]}>
@@ -183,7 +269,7 @@ export function ChooseRideScreen() {
                   onPress={() =>
                     router.push({
                       pathname: '/(customer)/confirm-spot',
-                      params: { stage: 'confirm_pickup' },
+                      params: { stage: 'searching_driver' },
                     } as Href)
                   }
                 />
@@ -191,7 +277,14 @@ export function ChooseRideScreen() {
               <Pressable
                 onPress={() => setScheduleModalOpen(true)}
                 accessibilityLabel="Schedule a ride"
-                style={[styles.calendarFab, { backgroundColor: colors.surfaceSunken, borderWidth: 1, borderColor: colors.borderStrong }]}
+                style={[
+                  styles.calendarFab,
+                  {
+                    backgroundColor: colors.surfaceSunken,
+                    borderWidth: 1,
+                    borderColor: colors.borderStrong,
+                  },
+                ]}
               >
                 <Ionicons name="calendar-outline" size={22} color={colors.accentDark} />
               </Pressable>
@@ -200,9 +293,20 @@ export function ChooseRideScreen() {
         </View>
       </View>
 
-      <Modal visible={promoModalOpen} transparent animationType="fade" onRequestClose={() => setPromoModalOpen(false)}>
-        <Pressable style={[styles.backdrop, { backgroundColor: colors.overlay }]} onPress={() => setPromoModalOpen(false)}>
-          <Pressable style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]} onPress={(e) => e.stopPropagation()}>
+      <Modal
+        visible={promoModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPromoModalOpen(false)}
+      >
+        <Pressable
+          style={[styles.backdrop, { backgroundColor: colors.overlay }]}
+          onPress={() => setPromoModalOpen(false)}
+        >
+          <Pressable
+            style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            onPress={(e) => e.stopPropagation()}
+          >
             <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Apply Promo Code</Text>
             <TextInput
               value={promoInput}
@@ -210,7 +314,14 @@ export function ChooseRideScreen() {
               placeholder="Enter promo code"
               placeholderTextColor={colors.textMuted}
               autoCapitalize="characters"
-              style={[styles.modalInput, { color: colors.textPrimary, borderColor: colors.borderStrong, backgroundColor: colors.surfaceSunken }]}
+              style={[
+                styles.modalInput,
+                {
+                  color: colors.textPrimary,
+                  borderColor: colors.borderStrong,
+                  backgroundColor: colors.surfaceSunken,
+                },
+              ]}
             />
             <CustomButton
               label="Save Draft Code"
@@ -220,7 +331,8 @@ export function ChooseRideScreen() {
                 if (promoInput.trim()) {
                   setSheet({
                     title: 'Promo Validation Pending',
-                    message: 'Promo verification will run against the backend once ride pricing launches.',
+                    message:
+                      'Promo verification will run against the backend once ride pricing launches.',
                   });
                 }
               }}
@@ -229,16 +341,36 @@ export function ChooseRideScreen() {
         </Pressable>
       </Modal>
 
-      <Modal visible={scheduleModalOpen} transparent animationType="fade" onRequestClose={() => setScheduleModalOpen(false)}>
-        <Pressable style={[styles.backdrop, { backgroundColor: colors.overlay }]} onPress={() => setScheduleModalOpen(false)}>
-          <Pressable style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]} onPress={(e) => e.stopPropagation()}>
-            <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Schedule Pickup Time</Text>
+      <Modal
+        visible={scheduleModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setScheduleModalOpen(false)}
+      >
+        <Pressable
+          style={[styles.backdrop, { backgroundColor: colors.overlay }]}
+          onPress={() => setScheduleModalOpen(false)}
+        >
+          <Pressable
+            style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            onPress={(e) => e.stopPropagation()}
+          >
+            <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
+              Schedule Pickup Time
+            </Text>
             <TextInput
               value={scheduleInput}
               onChangeText={setScheduleInput}
               placeholder="e.g. Tomorrow, 10:20 AM"
               placeholderTextColor={colors.textMuted}
-              style={[styles.modalInput, { color: colors.textPrimary, borderColor: colors.borderStrong, backgroundColor: colors.surfaceSunken }]}
+              style={[
+                styles.modalInput,
+                {
+                  color: colors.textPrimary,
+                  borderColor: colors.borderStrong,
+                  backgroundColor: colors.surfaceSunken,
+                },
+              ]}
             />
             <CustomButton label="Set Schedule Time" onPress={applyScheduleSlot} />
           </Pressable>

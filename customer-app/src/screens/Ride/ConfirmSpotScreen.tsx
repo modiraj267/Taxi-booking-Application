@@ -1,16 +1,20 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
 import { AvailabilitySheet } from '../../components/AvailabilitySheet';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
-import { MapCanvas } from '../../components/map/MapCanvas';
+import { OsmMapView } from '../../components/map/OsmMapView';
 import { CancelRideSheet } from '../../components/ride/CancelRideSheet';
+import { appConfig } from '../../config/env';
+import { useUserLocation } from '../../hooks/useUserLocation';
+import { useLazyReverseGeocodeQuery } from '../../services/api/mapsApi';
 import { useAppDispatch, useAppSelector } from '../../store';
 import { setDestination, setPickup } from '../../store/slices/bookingDraftSlice';
 import { radii, shadows, spacing, typography } from '../../theme';
 import { useAppTheme } from '../../theme/ThemeContext';
+import { haversineMeters, type LatLng } from '../../utils/geo';
 
 type SpotStage = 'confirm_drop' | 'confirm_pickup' | 'searching_driver';
 
@@ -20,6 +24,8 @@ export function ConfirmSpotScreen() {
   const params = useLocalSearchParams<{ stage?: string }>();
   const { colors } = useAppTheme();
   const draft = useAppSelector((s) => s.bookingDraft);
+  const { coords: gpsCoords, refresh: refreshGps } = useUserLocation(false);
+  const [reverseGeocode] = useLazyReverseGeocodeQuery();
 
   const initialStage: SpotStage =
     params.stage === 'confirm_pickup'
@@ -29,9 +35,96 @@ export function ConfirmSpotScreen() {
         : 'confirm_drop';
 
   const [stage, setStage] = useState<SpotStage>(initialStage);
+  const [resolving, setResolving] = useState(false);
+  const [resolvedAddress, setResolvedAddress] = useState<string | null>(null);
+  const [resolvedShortName, setResolvedShortName] = useState<string | null>(null);
+  const [resolvedCity, setResolvedCity] = useState<string | null>(null);
+  const [pinCoord, setPinCoord] = useState<LatLng>(() => {
+    if (initialStage === 'confirm_drop' && draft.destination.lat !== null && draft.destination.lng !== null) {
+      return { lat: draft.destination.lat, lng: draft.destination.lng };
+    }
+    if (draft.pickup.lat !== null && draft.pickup.lng !== null) {
+      return { lat: draft.pickup.lat, lng: draft.pickup.lng };
+    }
+    return gpsCoords ?? appConfig.defaultLocation;
+  });
+
+  const lastGeocodedRef = useRef<LatLng | null>(null);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<{ title: string; message: string } | null>(null);
+
+  const handleRegionSettled = useCallback(
+    (coord: LatLng) => {
+      setPinCoord(coord);
+      const last = lastGeocodedRef.current;
+      // Skip redundant reverse-geocode requests for tiny pin shifts (< 15m).
+      if (last && haversineMeters(last, coord) < 15) return;
+
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = setTimeout(async () => {
+        setResolving(true);
+        try {
+          const res = await reverseGeocode({ lat: coord.lat, lng: coord.lng }).unwrap();
+          lastGeocodedRef.current = coord;
+          setResolvedAddress(res.address);
+          setResolvedShortName(res.shortName);
+          setResolvedCity(res.city);
+        } catch {
+          setResolvedAddress(`${coord.lat.toFixed(5)}, ${coord.lng.toFixed(5)}`);
+          setResolvedShortName('Pinned Location');
+          setResolvedCity(null);
+        } finally {
+          setResolving(false);
+        }
+      }, 400);
+    },
+    [reverseGeocode],
+  );
+
+  const handleRecenter = async () => {
+    const pos = await refreshGps();
+    if (pos) {
+      handleRegionSettled(pos);
+    }
+  };
+
+  const confirmDrop = () => {
+    dispatch(
+      setDestination({
+        label: resolvedShortName ?? (draft.destination.label.trim() || 'Pinned Drop'),
+        address: resolvedAddress ?? draft.destination.address,
+        city: resolvedCity ?? draft.destination.city,
+        lat: pinCoord.lat,
+        lng: pinCoord.lng,
+      }),
+    );
+    if (draft.pickup.lat !== null && draft.pickup.lng !== null) {
+      setPinCoord({ lat: draft.pickup.lat, lng: draft.pickup.lng });
+      setResolvedAddress(draft.pickup.address ?? null);
+      setResolvedShortName(draft.pickup.label || null);
+    }
+    setStage('confirm_pickup');
+  };
+
+  const confirmPickup = () => {
+    dispatch(
+      setPickup({
+        label: resolvedShortName ?? (draft.pickup.label.trim() || 'Pinned Pickup'),
+        address: resolvedAddress ?? draft.pickup.address,
+        city: resolvedCity ?? draft.pickup.city,
+        lat: pinCoord.lat,
+        lng: pinCoord.lng,
+      }),
+    );
+    if (draft.destination.lat !== null && draft.destination.lng !== null) {
+      router.push('/(customer)/choose-ride' as Href);
+    } else {
+      setStage('confirm_drop');
+    }
+  };
 
   const headerTitle =
     stage === 'confirm_drop'
@@ -49,6 +142,15 @@ export function ConfirmSpotScreen() {
       message: `Local draft cleared (${reason}). Live ride cancellation syncs once ride dispatch API is active.`,
     });
   };
+
+  const pickupLatLng =
+    draft.pickup.lat !== null && draft.pickup.lng !== null
+      ? { lat: draft.pickup.lat, lng: draft.pickup.lng, title: 'Pickup' }
+      : null;
+  const dropLatLng =
+    draft.destination.lat !== null && draft.destination.lng !== null
+      ? { lat: draft.destination.lat, lng: draft.destination.lng, title: 'Drop' }
+      : null;
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
@@ -68,45 +170,24 @@ export function ConfirmSpotScreen() {
       ) : null}
 
       <View style={styles.mapWrap}>
-        {stage === 'confirm_drop' ? (
-          <MapCanvas
+        {stage === 'searching_driver' ? (
+          <OsmMapView
             interactive
-            drop={{
-              xRatio: draft.destination.xRatio,
-              yRatio: draft.destination.yRatio,
-              title: 'You Drop Off',
-              subtitle: draft.destination.label.trim() || 'Tap map to adjust pin',
-            }}
-            onMovePin={(xRatio, yRatio) => dispatch(setDestination({ xRatio, yRatio }))}
-            onRecenter={() => dispatch(setDestination({ xRatio: 0.34, yRatio: 0.28 }))}
-          />
-        ) : stage === 'confirm_pickup' ? (
-          <MapCanvas
-            interactive
-            pickup={{
-              xRatio: draft.pickup.xRatio,
-              yRatio: draft.pickup.yRatio,
-              title: 'You Pick Up',
-              subtitle: draft.pickup.label.trim() || 'Tap map to adjust pin',
-            }}
-            onMovePin={(xRatio, yRatio) => dispatch(setPickup({ xRatio, yRatio }))}
-            onRecenter={() => dispatch(setPickup({ xRatio: 0.5, yRatio: 0.45 }))}
+            fitToRoute
+            routePolyline={draft.routePolyline}
+            pickup={pickupLatLng}
+            drop={dropLatLng}
           />
         ) : (
-          <MapCanvas
-            showRoute
-            pickup={{
-              xRatio: draft.pickup.xRatio,
-              yRatio: draft.pickup.yRatio,
-              title: 'You Pick Up',
-              subtitle: draft.pickup.label.trim() || 'Selected pickup spot',
-            }}
-            drop={{
-              xRatio: draft.destination.xRatio,
-              yRatio: draft.destination.yRatio,
-              title: 'You Drop Off',
-              subtitle: draft.destination.label.trim() || 'Selected drop spot',
-            }}
+          <OsmMapView
+            interactive
+            center={pinCoord}
+            showCenterPin
+            centerPinVariant={stage === 'confirm_drop' ? 'drop' : 'pickup'}
+            centerPinLabel={stage === 'confirm_drop' ? 'Drop Here' : 'Pickup Here'}
+            loading={resolving}
+            onRegionSettled={handleRegionSettled}
+            onRecenter={() => void handleRecenter()}
           />
         )}
       </View>
@@ -119,9 +200,20 @@ export function ConfirmSpotScreen() {
             </Text>
             <View style={[styles.divider, { backgroundColor: colors.border }]} />
             <View style={styles.addressRow}>
-              <Text style={[styles.addressText, { color: colors.textPrimary }]} numberOfLines={2}>
-                {draft.destination.label.trim() || 'Pin selected on map — tap search to enter full address'}
-              </Text>
+              <View style={{ flex: 1, gap: 4 }}>
+                {resolving ? (
+                  <View style={styles.resolvingRow}>
+                    <ActivityIndicator size="small" color={colors.accentDark} />
+                    <Text style={[styles.addressSub, { color: colors.textSecondary }]}>
+                      Fetching street address…
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={[styles.addressText, { color: colors.textPrimary }]} numberOfLines={2}>
+                    {resolvedAddress || draft.destination.label.trim() || 'Move the map to place the drop pin'}
+                  </Text>
+                )}
+              </View>
               <Pressable
                 onPress={() => router.push('/(customer)/choose-destination' as Href)}
                 accessibilityLabel="Search drop location"
@@ -130,10 +222,7 @@ export function ConfirmSpotScreen() {
                 <Ionicons name="search-outline" size={20} color={colors.textPrimary} />
               </Pressable>
             </View>
-            <CustomButton
-              label="Confirm Drop"
-              onPress={() => setStage('confirm_pickup')}
-            />
+            <CustomButton label="Confirm Drop" onPress={confirmDrop} disabled={resolving} />
           </>
         ) : stage === 'confirm_pickup' ? (
           <>
@@ -141,13 +230,19 @@ export function ConfirmSpotScreen() {
               Double check pickup point
             </Text>
             <View style={[styles.divider, { backgroundColor: colors.border }]} />
-            <Text style={[styles.addressText, { color: colors.textPrimary }]} numberOfLines={2}>
-              {draft.pickup.label.trim() || 'Pickup pin selected on map'}
-            </Text>
-            <CustomButton
-              label="Confirm Pickup"
-              onPress={() => setStage('searching_driver')}
-            />
+            {resolving ? (
+              <View style={styles.resolvingRow}>
+                <ActivityIndicator size="small" color={colors.accentDark} />
+                <Text style={[styles.addressSub, { color: colors.textSecondary }]}>
+                  Fetching street address…
+                </Text>
+              </View>
+            ) : (
+              <Text style={[styles.addressText, { color: colors.textPrimary }]} numberOfLines={2}>
+                {resolvedAddress || draft.pickup.label.trim() || 'Move the map to place the pickup pin'}
+              </Text>
+            )}
+            <CustomButton label="Confirm Pickup" onPress={confirmPickup} disabled={resolving} />
           </>
         ) : (
           <View style={styles.searchingWrap}>
@@ -185,10 +280,7 @@ export function ConfirmSpotScreen() {
               Live driver matching & verification PIN require the ride-dispatch backend API, which is not yet enabled in this phase.
             </Text>
 
-            <Pressable
-              onPress={() => setCancelOpen(true)}
-              style={styles.cancelLink}
-            >
+            <Pressable onPress={() => setCancelOpen(true)} style={styles.cancelLink}>
               <Text style={[styles.cancelText, { color: colors.error }]}>Cancel</Text>
             </Pressable>
           </View>
@@ -237,6 +329,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md,
+  },
+  resolvingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  addressSub: {
+    ...typography.caption,
   },
   addressText: {
     flex: 1,

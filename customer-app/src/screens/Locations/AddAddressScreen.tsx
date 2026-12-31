@@ -15,9 +15,11 @@ import {
 import { AvailabilitySheet } from '../../components/AvailabilitySheet';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
-import { MapCanvas } from '../../components/map/MapCanvas';
+import { OsmMapView } from '../../components/map/OsmMapView';
+import { appConfig } from '../../config/env';
 import { radii, shadows, spacing, typography } from '../../theme';
 import { useAppTheme } from '../../theme/ThemeContext';
+import type { LatLng } from '../../utils/geo';
 
 type Category = 'home' | 'work' | 'other';
 
@@ -34,7 +36,7 @@ export function AddAddressScreen() {
         : 'home';
 
   const [step, setStep] = useState<'pick_map' | 'confirm_details'>('pick_map');
-  const [pin, setPin] = useState({ xRatio: 0.48, yRatio: 0.46 });
+  const [pin, setPin] = useState<LatLng>(appConfig.defaultLocation);
   const [category, setCategory] = useState<Category>(initialCat);
   const [line1, setLine1] = useState('');
   const [line2, setLine2] = useState('');
@@ -55,16 +57,13 @@ export function AddAddressScreen() {
         />
 
         <View style={styles.mapWrap}>
-          <MapCanvas
+          <OsmMapView
             interactive
-            pickup={{
-              xRatio: pin.xRatio,
-              yRatio: pin.yRatio,
-              title: 'Selected Pin',
-              subtitle: line1.trim() || 'Tap map to move pin',
-            }}
-            onMovePin={(xRatio, yRatio) => setPin({ xRatio, yRatio })}
-            onRecenter={() => setPin({ xRatio: 0.5, yRatio: 0.48 })}
+            center={pin}
+            showCenterPin
+            centerPinVariant="pickup"
+            onRegionSettled={(coord) => setPin(coord)}
+            onRecenter={() => setPin(appConfig.defaultLocation)}
           />
         </View>
 

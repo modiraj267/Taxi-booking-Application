@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
+  Platform,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -9,15 +10,20 @@ import {
   Text,
   View,
 } from 'react-native';
+import MapView, { Marker, UrlTile } from 'react-native-maps';
 import { CustomButton } from '../../components/CustomButton';
+import { appConfig } from '../../config/env';
+import { useDriverLocationBroadcast } from '../../hooks/useDriverLocationBroadcast';
 import { useLogoutMutation } from '../../services/api/authApi';
 import { baseApi } from '../../services/api/baseApi';
+import type { VehicleCategory } from '../../services/api/locationApi';
 import { storageService } from '../../services/storageService';
 import { useAppDispatch, useAppSelector } from '../../store';
 import { setUnauthenticated } from '../../store/slices/authSlice';
 import { colors, radii, shadows, spacing, typography } from '../../theme';
 
 type TabKey = 'home' | 'trips' | 'account';
+const VEHICLE_CATEGORIES: VehicleCategory[] = ['BIKE', 'AUTO', 'MINI', 'SEDAN', 'SUV'];
 
 export function DriverDashboardScreen() {
   const router = useRouter();
@@ -25,6 +31,9 @@ export function DriverDashboardScreen() {
   const user = useAppSelector((s) => s.auth.user);
   const [logout, { isLoading }] = useLogoutMutation();
   const [activeTab, setActiveTab] = useState<TabKey>('home');
+  const [vehicleCategory, setVehicleCategory] = useState<VehicleCategory>('MINI');
+  const { sharing, socketConnected, position, error: gpsError, toggleSharing, stopSharing } =
+    useDriverLocationBroadcast(vehicleCategory);
 
   const firstName = (user?.fullName ?? 'Captain').trim().split(/\s+/)[0] ?? 'Captain';
   const initials = (user?.fullName ?? 'D')
@@ -38,6 +47,7 @@ export function DriverDashboardScreen() {
 
   const handleLogout = async () => {
     console.log('[driver-app][Dashboard] Logging out user:', user?.id);
+    await stopSharing();
     const rt = await storageService.getRefreshToken();
     if (rt) await logout({ refreshToken: rt }).catch(() => undefined);
     await storageService.clearTokens();
@@ -64,9 +74,87 @@ export function DriverDashboardScreen() {
                 </Text>
               </View>
             </View>
-            <View style={styles.statusPill}>
-              <Text style={styles.statusPillText}>Offline</Text>
-              <View style={styles.statusDot} />
+            <Pressable
+              onPress={toggleSharing}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: sharing }}
+              accessibilityLabel="Toggle live GPS location sharing"
+              style={[styles.statusPill, sharing && styles.statusPillOnline]}
+            >
+              <Text style={[styles.statusPillText, sharing && styles.statusPillTextOnline]}>
+                {sharing ? 'Live' : 'Offline'}
+              </Text>
+              <View style={[styles.statusDot, sharing && styles.statusDotOnline]} />
+            </Pressable>
+          </View>
+
+          <View style={styles.mapTestCard}>
+            <View style={styles.mapTestHeader}>
+              <Text style={styles.mapTestTitle}>
+                Live Map Preview ({sharing ? (socketConnected ? 'Socket.IO' : 'HTTP fallback') : 'Paused'})
+              </Text>
+              {position ? (
+                <Text style={styles.mapTestMeta}>
+                  ±{Math.round(position.accuracy)}m · {Math.round(position.heading)}°
+                </Text>
+              ) : null}
+            </View>
+
+            <View style={styles.categoryRow}>
+              {VEHICLE_CATEGORIES.map((cat) => {
+                const selected = vehicleCategory === cat;
+                return (
+                  <Pressable
+                    key={cat}
+                    onPress={() => setVehicleCategory(cat)}
+                    style={[styles.categoryChip, selected && styles.categoryChipActive]}
+                  >
+                    <Text style={[styles.categoryChipText, selected && styles.categoryChipTextActive]}>
+                      {cat}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {gpsError ? <Text style={styles.gpsErrorText}>{gpsError}</Text> : null}
+
+            <View style={styles.mapFrame}>
+              <MapView
+                style={StyleSheet.absoluteFill}
+                mapType={Platform.OS === 'android' ? 'none' : 'mutedStandard'}
+                region={{
+                  latitude: position?.lat ?? appConfig.defaultLocation.lat,
+                  longitude: position?.lng ?? appConfig.defaultLocation.lng,
+                  latitudeDelta: 0.012,
+                  longitudeDelta: 0.012,
+                }}
+              >
+                <UrlTile
+                  urlTemplate={appConfig.mapTileUrl}
+                  maximumZ={19}
+                  minimumZ={2}
+                  flipY={false}
+                  shouldReplaceMapContent
+                  zIndex={-1}
+                />
+                {position ? (
+                  <Marker
+                    coordinate={{ latitude: position.lat, longitude: position.lng }}
+                    rotation={position.heading}
+                    anchor={{ x: 0.5, y: 0.5 }}
+                    flat
+                    title={`You (${vehicleCategory})`}
+                  >
+                    <View style={styles.driverMarkerDot}>
+                      <Ionicons name="navigate" size={14} color="#FFFFFF" />
+                    </View>
+                  </Marker>
+                ) : null}
+              </MapView>
+              <View pointerEvents="none" style={styles.osmAttr}>
+                <Text style={styles.osmAttrText}>© OpenStreetMap contributors</Text>
+              </View>
             </View>
           </View>
 
@@ -234,6 +322,13 @@ const styles = StyleSheet.create({
     borderColor: colors.borderStrong,
   },
   statusPillText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
+  statusPillOnline: {
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accentDark,
+  },
+  statusPillTextOnline: {
+    color: colors.accentDark,
+  },
   statusDot: {
     width: 22,
     height: 22,
@@ -241,6 +336,93 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.borderStrong,
+  },
+  statusDotOnline: {
+    backgroundColor: colors.accentDark,
+    borderColor: colors.accentDark,
+  },
+  mapTestCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radii.card,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    padding: spacing.md,
+    gap: spacing.sm,
+    ...shadows.card,
+  },
+  mapTestHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  mapTestTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  mapTestMeta: {
+    fontSize: 11,
+    color: colors.textSecondary,
+    fontWeight: '500',
+  },
+  categoryRow: {
+    flexDirection: 'row',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  categoryChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceSunken,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  categoryChipActive: {
+    backgroundColor: colors.accentDark,
+    borderColor: colors.accentDark,
+  },
+  categoryChipText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  categoryChipTextActive: {
+    color: '#FFFFFF',
+  },
+  gpsErrorText: {
+    fontSize: 12,
+    color: colors.error,
+  },
+  mapFrame: {
+    height: 170,
+    borderRadius: radii.control,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  driverMarkerDot: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.accentDark,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  osmAttr: {
+    position: 'absolute',
+    bottom: 4,
+    left: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    backgroundColor: 'rgba(255,255,255,0.78)',
+  },
+  osmAttrText: {
+    fontSize: 9,
+    color: '#334155',
   },
   statsRow: { flexDirection: 'row', gap: spacing.md },
   statCard: {

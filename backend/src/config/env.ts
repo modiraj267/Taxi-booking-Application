@@ -72,6 +72,19 @@ const envSchema = z.object({
   ADMIN_REFRESH_TTL_SECONDS: intFromEnv(28800, 300, 604800),
 
   SWAGGER_ENABLED: boolFromEnv(true),
+
+  OSM_NOMINATIM_URL: z.string().url().default('https://nominatim.openstreetmap.org'),
+  OSM_OSRM_URL: z.string().url().default('https://router.project-osrm.org'),
+  OSM_USER_AGENT: z.string().min(3).default('TaxiBookingApp/1.0 (dev@localhost)'),
+  OSM_DEFAULT_COUNTRY_CODES: z.string().default('in'),
+  OSM_REQUEST_TIMEOUT_MS: intFromEnv(5000, 500, 30000),
+  OSM_AUTOCOMPLETE_CACHE_TTL_SEC: intFromEnv(300, 10, 86400),
+  OSM_REVERSE_CACHE_TTL_SEC: intFromEnv(86400, 60, 604800),
+  OSM_ROUTE_CACHE_TTL_SEC: intFromEnv(180, 10, 3600),
+  DRIVER_LOCATION_TTL_SEC: intFromEnv(60, 10, 600),
+  MAP_NEARBY_MAX_RADIUS_METERS: intFromEnv(10000, 100, 50000),
+  MAP_REQUIRE_VERIFIED_DRIVER: boolFromEnv(false),
+  SOCKET_IO_ENABLED: boolFromEnv(true),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;
