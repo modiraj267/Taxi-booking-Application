@@ -1,14 +1,22 @@
-import { configureStore } from '@reduxjs/toolkit';
+import { configureStore, type Middleware } from '@reduxjs/toolkit';
 import { useDispatch, useSelector, type TypedUseSelectorHook } from 'react-redux';
 import { baseApi } from '../services/api/baseApi';
-import authReducer from './slices/authSlice';
+import authReducer, { setUnauthenticated } from './slices/authSlice';
+
+const resetOnSignOut: Middleware = api => next => action => {
+  const result = next(action);
+  if (setUnauthenticated.match(action)) {
+    api.dispatch(baseApi.util.resetApiState());
+  }
+  return result;
+};
 
 export const store = configureStore({
   reducer: {
     auth: authReducer,
     [baseApi.reducerPath]: baseApi.reducer,
   },
-  middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(baseApi.middleware),
+  middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(baseApi.middleware, resetOnSignOut),
 });
 
 export type RootState = ReturnType<typeof store.getState>;

@@ -85,6 +85,7 @@ export function CompleteProfileScreen({ mode = 'COMPLETE' }: { mode?: 'REGISTER'
   const [completeProfile, { isLoading: savingProfile }] = useCompleteProfileMutation();
 
   const handleConfirm = async () => {
+    if (sendingOtp || savingProfile) return;
     setError(null);
     dispatch(setRegistrationError(null));
 
@@ -145,7 +146,7 @@ export function CompleteProfileScreen({ mode = 'COMPLETE' }: { mode?: 'REGISTER'
             ...(trimmedPromo ? { promoCode: trimmedPromo } : {}),
           }),
         );
-        router.push('/(auth)/otp');
+        router.navigate('/(auth)/otp');
       } catch (e) {
         const msg =
           (e as { data?: { message?: string } })?.data?.message ??

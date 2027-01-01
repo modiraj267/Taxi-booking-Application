@@ -28,6 +28,7 @@ import { storageService } from '../../services/storageService';
 import { useAppDispatch, useAppSelector } from '../../store';
 import {
   clearRestrictionMessage,
+  setPendingRegistration,
   setPendingChallenge,
   type PendingChallenge,
 } from '../../store/slices/authSlice';
@@ -47,6 +48,7 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
   const isRegister = intent === 'REGISTER';
 
   const handleContinue = async () => {
+    if (isLoading) return;
     setError(null);
     dispatch(clearRestrictionMessage());
 
@@ -69,8 +71,9 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
         intent,
       };
       await storageService.savePendingChallenge(challenge);
+      dispatch(setPendingRegistration(null));
       dispatch(setPendingChallenge(challenge));
-      router.push('/(auth)/otp');
+      router.navigate('/(auth)/otp');
     } catch (e) {
       const msg =
         (e as { data?: { message?: string } })?.data?.message ??

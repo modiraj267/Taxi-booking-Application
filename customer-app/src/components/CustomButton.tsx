@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
 import { layout, radii, shadows, spacing, typography } from '../theme';
 import { useAppTheme } from '../theme/ThemeContext';
@@ -16,7 +17,14 @@ export function CustomButton({
   variant?: 'primary' | 'secondary' | 'outlineAccent' | 'danger' | 'dangerOutline' | 'ghost';
 }) {
   const { colors } = useAppTheme();
+  const lastPress = useRef(0);
   const isDisabled = disabled || loading;
+  const handlePress = () => {
+    const now = Date.now();
+    if (isDisabled || now - lastPress.current < 450) return;
+    lastPress.current = now;
+    onPress();
+  };
 
   const bg =
     variant === 'primary'
@@ -52,7 +60,8 @@ export function CustomButton({
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={handlePress}
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
       disabled={isDisabled}
       accessibilityRole="button"
       accessibilityLabel={label}

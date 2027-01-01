@@ -1,3 +1,4 @@
+import { useAndroidBack } from '../../navigation/useAndroidBack';
 import { CustomerTrip } from './CustomerTrip';
 import { useDispatchState } from '../../services/api/ridesApi';
 import { useDeviceLocation } from '../../services/useDeviceLocation';
@@ -15,7 +16,7 @@ import { OfferCarousel } from '../../components/home/OfferCarousel';
 import { RideHeader } from '../../components/home/RideHeader';
 import { RideSuggestions } from '../../components/home/RideSuggestions';
 import { useLogoutMutation } from '../../services/api/authApi';
-import { baseApi } from '../../services/api/baseApi';
+import { endSession } from '../../services/session';
 import { useLazyReverseGeocodeQuery } from '../../services/api/mapsApi';
 import { storageService } from '../../services/storageService';
 import { useAppDispatch, useAppSelector } from '../../store';
@@ -33,6 +34,11 @@ export function HomeScreen() {
   const [triggerReverseGeocode] = useLazyReverseGeocodeQuery();
 
   const [activeTab, setActiveTab] = useState<CustomerTabKey>('home');
+  useAndroidBack(() => {
+    if (activeTab === 'home') return false;
+    setActiveTab('home');
+    return true;
+  });
   const [sheet, setSheet] = useState<{ title: string; message: string } | null>(null);
   const location = useDeviceLocation();
   const dispatchState = useDispatchState();
@@ -81,12 +87,13 @@ export function HomeScreen() {
       try {
         const geo = await triggerReverseGeocode({ lat, lng }).unwrap();
         if (!active) return;
+        const address = geo.pickupAddress || geo.city || [lat.toFixed(5), lng.toFixed(5)].join(', ');
         dispatch(
           setCurrentLocation({
             lat,
             lng,
-            address: geo.address,
-            shortName: geo.shortName,
+            address,
+            shortName: address,
             city: geo.city,
             postalCode: geo.postalCode,
             permissionStatus: 'granted',
@@ -95,8 +102,8 @@ export function HomeScreen() {
         if (!manualPickupRef.current) {
           dispatch(
             setPickup({
-              label: geo.shortName || geo.address,
-              address: geo.address,
+              label: address,
+              address,
               city: geo.city,
               postalCode: geo.postalCode,
               lat,
@@ -111,6 +118,7 @@ export function HomeScreen() {
         if (!manualPickupRef.current) {
           dispatch(
             setPickup({
+              address: '',
               label: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
               lat,
               lng,
@@ -127,24 +135,17 @@ export function HomeScreen() {
   const handleLogout = async () => {
     const rt = await storageService.getRefreshToken();
     if (rt) await logout({ refreshToken: rt }).catch(() => undefined);
-    await storageService.clearTokens();
-    await storageService.clearPendingChallenge();
-    dispatch(baseApi.util.resetApiState());
+    await endSession();
     dispatch(setUnauthenticated());
-    router.replace('/(auth)/login');
+
   };
 
   const pickupCenter =
     draft.pickup.isManual && typeof draft.pickup.lat === 'number' && typeof draft.pickup.lng === 'number'
       ? { lat: draft.pickup.lat, lng: draft.pickup.lng }
-      : draft.currentLocation
-        ? { lat: draft.currentLocation.lat, lng: draft.currentLocation.lng }
-        : null;
+      : location.gps ?? null;
 
-  const currentMarker =
-    draft.currentLocation && draft.currentLocation.permissionStatus === 'granted'
-      ? { lat: draft.currentLocation.lat, lng: draft.currentLocation.lng }
-      : null;
+  const currentMarker = location.gps ?? null;
 
   return (
     <SafeAreaView
@@ -175,6 +176,7 @@ export function HomeScreen() {
               }
             />
             <LocationPreview
+              automatic={!draft.pickup.isManual && !!currentMarker}
               center={pickupCenter}
               currentLocation={currentMarker}
               addressLabel={

@@ -1,3 +1,4 @@
+import { useAndroidBack } from '../../navigation/useAndroidBack';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -146,9 +147,10 @@ export function ConfirmSpotScreen() {
           .unwrap()
           .then((res) => {
             if (seq !== seqRef.current) return;
+            const street = stage === 'confirm_pickup' ? res.pickupAddress : undefined;
             setPinMeta({
-              label: res.shortName || res.address,
-              address: res.address,
+              label: street || res.shortName || res.address,
+              address: street || res.address,
               city: res.city,
               postalCode: res.postalCode,
             });
@@ -162,7 +164,7 @@ export function ConfirmSpotScreen() {
           });
       }, 1500);
     },
-    [triggerReverseGeocode, handleMapMoveStart],
+    [triggerReverseGeocode, handleMapMoveStart, stage],
   );
 
   const handleStageChange = (nextStage: SpotStage) => {
@@ -173,7 +175,12 @@ export function ConfirmSpotScreen() {
     setStage(nextStage);
     const nextCoord = initialCoordForStage(nextStage);
     setPinCoord(nextCoord);
-    if (nextStage === 'confirm_pickup') {
+    if (nextStage === 'confirm_drop') {
+      setPinMeta({
+        label: draft.destination.label, address: draft.destination.address || draft.destination.label,
+        city: draft.destination.city ?? null, postalCode: draft.destination.postalCode ?? null,
+      });
+    } else if (nextStage === 'confirm_pickup') {
       setPinMeta({
         label: draft.pickup.label,
         address: draft.pickup.address || draft.pickup.label,
@@ -183,6 +190,13 @@ export function ConfirmSpotScreen() {
       if (nextCoord && !draft.pickup.label) resolveCoordinate(nextCoord);
     }
   };
+
+  useAndroidBack(() => {
+    if (requestState.isLoading) return true;
+    if (stage !== 'confirm_pickup' || initialStage !== 'confirm_drop' || isStopMode) return false;
+    handleStageChange('confirm_drop');
+    return true;
+  });
 
   const handleMapMoveEnd = (coord: LatLng) => {
     setPinCoord(coord);
@@ -200,7 +214,7 @@ export function ConfirmSpotScreen() {
   };
 
   const commitCurrentSpot = async () => {
-    if (!pinCoord || waitingForPin || resolvingAddress) return;
+    if (!pinCoord || waitingForPin || resolvingAddress || requestState.isLoading) return;
     const fallbackLabel = `${pinCoord.lat.toFixed(5)}, ${pinCoord.lng.toFixed(5)}`;
     const patch = {
       label: pinMeta.label.trim() || fallbackLabel,
@@ -281,6 +295,7 @@ export function ConfirmSpotScreen() {
           elevated
           align="left"
           onBack={() => {
+            if (requestState.isLoading) return;
             if (stage === 'confirm_pickup' && initialStage === 'confirm_drop' && !isStopMode) {
               handleStageChange('confirm_drop');
             } else {
@@ -333,7 +348,7 @@ export function ConfirmSpotScreen() {
                 )}
               </View>
               <Pressable
-                onPress={() => router.push('/(customer)/choose-destination' as Href)}
+                onPress={() => router.navigate('/(customer)/choose-destination' as Href)}
                 accessibilityLabel="Search drop location"
                 style={[styles.searchCircle, { backgroundColor: colors.surfaceSunken }]}
               >
@@ -348,7 +363,8 @@ export function ConfirmSpotScreen() {
         ) : (
           <>
             <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>
-              Double check pickup point
+              {!draft.pickup.isManual && pinCoord.lat === draft.currentLocation?.lat &&
+                pinCoord.lng === draft.currentLocation?.lng ? 'Current Location' : 'Confirm pickup point'}
             </Text>
             <View style={[styles.divider, { backgroundColor: colors.border }]} />
             {waitingForPin || resolvingAddress ? (

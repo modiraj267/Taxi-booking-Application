@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -91,16 +91,17 @@ export function ChooseRideScreen() {
       .join(';');
   }, [pickupPoint, dropPoint, validStops]);
 
+  const inFlight = useRef<ReturnType<typeof computeRoute> | undefined>(undefined);
   const fetchRoute = useCallback(async () => {
     if (!pickupPoint || !dropPoint || !routeKey) return;
     setRouteLoading(true);
     setRouteError(null);
+    inFlight.current?.abort();
+    const request = computeRoute({ origin: pickupPoint, destination: dropPoint, stops: validStops });
+    inFlight.current = request;
     try {
-      const res = await computeRoute({
-        origin: pickupPoint,
-        destination: dropPoint,
-        stops: validStops,
-      }).unwrap();
+      const res = await request.unwrap();
+      if (inFlight.current !== request) return;
       dispatch(
         setRouteSummary({
           distanceMeters: res.distanceMeters,
@@ -110,6 +111,7 @@ export function ChooseRideScreen() {
         }),
       );
     } catch (err) {
+      if (inFlight.current !== request) return;
       const apiErr = err as { status?: number | string; data?: { message?: string } };
       setRouteError(
         apiErr?.status === 'FETCH_ERROR'
@@ -117,14 +119,23 @@ export function ChooseRideScreen() {
           : apiErr?.data?.message || 'Unable to calculate driving route.',
       );
     } finally {
-      setRouteLoading(false);
+      if (inFlight.current === request) {
+        inFlight.current = undefined;
+        setRouteLoading(false);
+      }
     }
   }, [computeRoute, dispatch, dropPoint, pickupPoint, routeKey, validStops]);
 
   useEffect(() => {
-    if (!routeKey) return;
-    if (draft.routeSummary?.routeKey === routeKey) return;
-    void fetchRoute();
+    if (routeKey && draft.routeSummary?.routeKey !== routeKey) void fetchRoute();
+    else {
+      setRouteLoading(false);
+      setRouteError(null);
+    }
+    return () => {
+      inFlight.current?.abort();
+      inFlight.current = undefined;
+    };
   }, [draft.routeSummary?.routeKey, fetchRoute, routeKey]);
 
   const routeCoordinates = useMemo(
@@ -172,6 +183,7 @@ export function ChooseRideScreen() {
       <View style={styles.mapWrap}>
         {pickupPoint || dropPoint ? <InteractiveMap
           center={pickupPoint ?? dropPoint!}
+          currentLocation={draft.currentLocation?.permissionStatus === 'granted' ? draft.currentLocation : null}
           pickup={pickupPoint}
           destination={dropPoint}
           stops={validStops}
@@ -180,7 +192,8 @@ export function ChooseRideScreen() {
           loading={routeLoading}
           errorMessage={routeError}
           onRetry={() => void fetchRoute()}
-          onRecenter={() =>
+          showLocationControl
+          onRecenter={draft.currentLocation?.permissionStatus === 'granted' ? undefined : () =>
             router.push({
               pathname: '/(customer)/confirm-spot',
               params: { stage: 'confirm_pickup', returnOnConfirm: 'back' },
@@ -188,7 +201,7 @@ export function ChooseRideScreen() {
           }
         /> : (
           <CustomButton label="Choose pickup and destination"
-            onPress={() => router.push('/(customer)/choose-destination' as Href)} />
+            onPress={() => router.navigate('/(customer)/choose-destination' as Href)} />
         )}
 
         {draft.routeSummary ? (
@@ -205,7 +218,7 @@ export function ChooseRideScreen() {
           </View>
         ) : !pickupPoint || !dropPoint ? (
           <Pressable
-            onPress={() => router.push('/(customer)/choose-destination' as Href)}
+            onPress={() => router.navigate('/(customer)/choose-destination' as Href)}
             style={[
               styles.routeMetricsPill,
               { backgroundColor: colors.surface, borderColor: colors.accentBorder },
@@ -328,6 +341,7 @@ export function ChooseRideScreen() {
               <View style={{ flex: 1 }}>
                 <CustomButton
                   label="Confirm Request"
+                  disabled={routeLoading || !pickupPoint || !dropPoint}
                   onPress={() =>
                     router.push({
                       pathname: '/(customer)/confirm-spot',

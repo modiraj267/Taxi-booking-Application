@@ -8,10 +8,11 @@ type Fix = { gps?: LatLng; loading?: boolean; message?: string; blocked?: boolea
 export function useDeviceLocation() {
   const [fix, setFix] = useState<Fix>({ loading: true });
   const pending = useRef(false);
+  const lastSuccess = useRef(0);
   const refresh = useCallback(async (prompt = true) => {
     if (pending.current) return;
     pending.current = true;
-    setFix({ loading: true });
+    setFix(previous => ({ gps: previous.gps, loading: true }));
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
       let permission = await Location.getForegroundPermissionsAsync();
@@ -43,9 +44,18 @@ export function useDeviceLocation() {
         }),
       ]);
       const { latitude: lat, longitude: lng } = position.coords;
-      setFix({ gps: { lat, lng } });
+      lastSuccess.current = Date.now();
+      setFix(previous => {
+        const prior = previous.gps;
+        // Suppress sub-metre GPS jitter so a focus change does not rebuild the route.
+        const unchanged = prior && Math.abs(prior.lat - lat) < 0.00001 && Math.abs(prior.lng - lng) < 0.00001;
+        return { gps: unchanged ? prior : { lat, lng } };
+      });
     } catch {
-      setFix({ message: 'Unable to get a fresh location. Check GPS and retry.' });
+      setFix(previous => ({
+        gps: Date.now() - lastSuccess.current < 30000 ? previous.gps : undefined,
+        message: 'Unable to refresh location. Check GPS and retry.',
+      }));
     } finally {
       clearTimeout(timeout);
       pending.current = false;
@@ -55,7 +65,7 @@ export function useDeviceLocation() {
   useEffect(() => {
     void refresh();
     const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') void refresh(false);
+      if (state === 'active' && Date.now() - lastSuccess.current > 3000) void refresh(false);
     });
     return () => subscription.remove();
   }, [refresh]);

@@ -89,7 +89,7 @@ export const mapsService = {
   },
 
   async reverseGeocode(query: ReverseGeocodeQueryInput): Promise<ReverseGeocodeResult> {
-    const cacheKey = buildCacheKey('reverse-geocode', formatCoordKey(query, 5));
+    const cacheKey = buildCacheKey('reverse-geocode-v2', formatCoordKey(query, 5));
     const cached = await getCachedJson<ReverseGeocodeResult>(cacheKey);
     if (cached) {
       // Preserve exact original selected coordinates even on rounded-coord cache hits.

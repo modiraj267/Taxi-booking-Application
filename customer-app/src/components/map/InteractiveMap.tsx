@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type RefAttributes } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Platform,
   Pressable,
   StyleSheet,
@@ -43,6 +44,8 @@ export interface InteractiveMapProps {
   scrollEnabled?: boolean;
   onMapMoveStart?: () => void;
   onMapMoveEnd?: (coord: LatLng) => void;
+  showLocationControl?: boolean;
+  locating?: boolean;
   onRecenter?: () => void;
   onMapPress?: () => void;
   loading?: boolean;
@@ -67,7 +70,17 @@ function buildMapLibreHtml(isDark: boolean, accentColor: string, initial: LatLng
     html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: ${bg}; overflow: hidden; }
     .maplibregl-ctrl-attrib { display: none !important; }
     .marker-dot { width: 18px; height: 18px; border-radius: 999px; border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.35); }
-    .marker-current { width: 16px; height: 16px; border-radius: 999px; background: #2563EB; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(37,99,235,0.22); }
+    .marker-current {
+      width: 16px; height: 16px; border-radius: 50%; background: #2476f3;
+      border: 3px solid white; box-shadow: 0 1px 5px #163c7755; z-index: 3; pointer-events: none;
+    }
+    .marker-current::before, .marker-current::after {
+      content: ''; position: absolute; inset: -13px; border-radius: 50%; background: #2476f329;
+    }
+    .marker-current::after { animation: gpsPulse 2.4s ease-out infinite; background: #2476f355; }
+    .marker-current.refreshing::after { animation-duration: 1.1s; }
+    @keyframes gpsPulse { from { transform: scale(.45); opacity: 1; } to { transform: scale(1.65); opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .marker-current::after { animation: none; } }
     .marker-pickup { background: ${accentColor}; }
     .marker-drop { background: #CE4243; }
     .marker-stop { width: 22px; height: 22px; border-radius: 999px; background: #1F2937; color: #fff; font: 700 11px/22px sans-serif; text-align: center; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.35); }
@@ -111,6 +124,50 @@ function buildMapLibreHtml(isDark: boolean, accentColor: string, initial: LatLng
       var ready = false;
       var lastCameraKey = '';
       var lastBoundsKey = '';
+
+      var gpsMarker = null;
+      var gpsFrame = 0;
+      var gpsTarget = '';
+      var lastRecenter = 0;
+      var awaitingFix = false;
+      var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      function updatePosition(point, locating) {
+        if (!point) {
+          cancelAnimationFrame(gpsFrame);
+          if (gpsMarker) gpsMarker.remove();
+          gpsMarker = null;
+          gpsTarget = '';
+          return;
+        }
+        var key = point.lat + ',' + point.lng;
+        if (!gpsMarker) {
+          var dot = document.createElement('div');
+          dot.className = 'marker-current';
+          gpsMarker = new maplibregl.Marker({ element: dot })
+            .setLngLat([point.lng, point.lat]).addTo(map);
+          gpsTarget = key;
+        }
+        gpsMarker.getElement().classList.toggle('refreshing', !!locating);
+        if (key === gpsTarget) return;
+        gpsTarget = key;
+        cancelAnimationFrame(gpsFrame);
+        var from = gpsMarker.getLngLat();
+        // A large jump is a new fix, not a path travelled across the city.
+        if (reduceMotion || from.distanceTo(new maplibregl.LngLat(point.lng, point.lat)) > 500) {
+          gpsMarker.setLngLat([point.lng, point.lat]);
+          return;
+        }
+        var start = performance.now();
+        function step(now) {
+          var t = Math.min(1, Math.max(0, (now - start) / 800));
+          var progress = t * t * (3 - 2 * t);
+          gpsMarker.setLngLat([from.lng + (point.lng - from.lng) * progress,
+            from.lat + (point.lat - from.lat) * progress]);
+          if (t < 1) gpsFrame = requestAnimationFrame(step);
+        }
+        gpsFrame = requestAnimationFrame(step);
+      }
 
       function clearMarkers() {
         for (var i = 0; i < markers.length; i++) markers[i].remove();
@@ -199,9 +256,7 @@ function buildMapLibreHtml(isDark: boolean, accentColor: string, initial: LatLng
         }
 
         clearMarkers();
-        if (payload.currentLocation) {
-          addMarker(payload.currentLocation.lng, payload.currentLocation.lat, 'marker-current');
-        }
+        updatePosition(payload.currentLocation, payload.locating);
         if (payload.pickup) {
           addMarker(payload.pickup.lng, payload.pickup.lat, 'marker-dot marker-pickup');
         }
@@ -237,9 +292,25 @@ function buildMapLibreHtml(isDark: boolean, accentColor: string, initial: LatLng
           boundsPts = [payload.pickup].concat(payload.stops || []).concat([payload.destination]);
         }
 
+        var tapped = payload.cameraNonce !== lastRecenter;
+        lastRecenter = payload.cameraNonce;
+        var fresh = awaitingFix && !payload.locating;
+        awaitingFix = (tapped || awaitingFix) && payload.locating;
+        if ((tapped || fresh) && payload.currentLocation) {
+          var target = payload.currentLocation;
+          var distance = map.getCenter().distanceTo(new maplibregl.LngLat(target.lng, target.lat));
+          if (fresh && !tapped && distance < 1) return;
+          map.flyTo({
+            center: [target.lng, target.lat], zoom: Math.max(16, payload.zoom || 15),
+            duration: reduceMotion ? 0 : distance > 1500 ? 1250 : 800,
+            curve: 1.25
+          });
+          lastCameraKey = payload.center.lat.toFixed(5) + ',' + payload.center.lng.toFixed(5) + ':' + (payload.zoom || 15) + ':' + payload.cameraNonce;
+          return;
+        }
         if (boundsPts.length >= 2) {
           lastCameraKey = '';
-          var boundsKey = (payload.cameraNonce || 0) + ':' + boundsPts.length + ':' + boundsPts[0].lat.toFixed(4) + ',' + boundsPts[0].lng.toFixed(4) + ':' + boundsPts[boundsPts.length - 1].lat.toFixed(4) + ',' + boundsPts[boundsPts.length - 1].lng.toFixed(4) + ':' + (payload.fitBoundsPaddingBottom || 40);
+          var boundsKey = boundsPts.length + ':' + boundsPts[0].lat.toFixed(4) + ',' + boundsPts[0].lng.toFixed(4) + ':' + boundsPts[boundsPts.length - 1].lat.toFixed(4) + ',' + boundsPts[boundsPts.length - 1].lng.toFixed(4) + ':' + (payload.fitBoundsPaddingBottom || 40);
           if (boundsKey !== lastBoundsKey) {
             lastBoundsKey = boundsKey;
             var bounds = new maplibregl.LngLatBounds();
@@ -258,12 +329,11 @@ function buildMapLibreHtml(isDark: boolean, accentColor: string, initial: LatLng
             // A pin update echoes the center reported by moveend. Avoid starting another move.
             var current = map.getCenter();
             if (Math.abs(current.lat - payload.center.lat) < 0.000001 &&
-                Math.abs(current.lng - payload.center.lng) < 0.000001 &&
-                Math.abs(map.getZoom() - (payload.zoom || 15)) < 0.001) return;
+                Math.abs(current.lng - payload.center.lng) < 0.000001) return;
             map.easeTo({
               center: [payload.center.lng, payload.center.lat],
               zoom: payload.zoom || 15,
-              duration: 350
+              duration: reduceMotion ? 0 : 800
             });
           }
         }
@@ -282,6 +352,28 @@ function buildMapLibreHtml(isDark: boolean, accentColor: string, initial: LatLng
 </html>`;
 }
 
+export function LocationPulse() {
+  const wave = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const animation = Animated.loop(Animated.timing(wave, {
+      toValue: 1, duration: 1500, useNativeDriver: true, isInteraction: false,
+    }));
+    animation.start();
+    return () => animation.stop();
+  }, [wave]);
+
+  return (
+    <View accessible accessibilityLabel="Locating your position" accessibilityRole="progressbar"
+      style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+      <Animated.View style={{ position: 'absolute', width: 76, height: 76, borderRadius: 38,
+        backgroundColor: '#2476f3', opacity: wave.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0] }),
+        transform: [{ scale: wave.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1.6] }) }] }} />
+      <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: '#2476f3',
+        borderWidth: 3, borderColor: 'white', elevation: 3 }} />
+    </View>
+  );
+}
+
 export function InteractiveMap({
   center,
   zoom = 15,
@@ -295,6 +387,8 @@ export function InteractiveMap({
   scrollEnabled = true,
   onMapMoveStart,
   onMapMoveEnd,
+  showLocationControl = false,
+  locating = false,
   onRecenter,
   onMapPress,
   loading = false,
@@ -315,6 +409,12 @@ export function InteractiveMap({
     [isDark, colors.accentDark, initial],
   );
 
+  useEffect(() => {
+    if (Platform.OS === 'web' || mapReady || webLoadError) return;
+    const timer = setTimeout(() => setWebLoadError(true), 15000);
+    return () => clearTimeout(timer);
+  }, [mapReady, webLoadError]);
+
   const payload = useMemo(
     () => ({
       center,
@@ -327,6 +427,7 @@ export function InteractiveMap({
       fitBoundsPaddingBottom,
       scrollEnabled,
       cameraNonce,
+      locating,
     }),
     [
       center,
@@ -339,6 +440,7 @@ export function InteractiveMap({
       fitBoundsPaddingBottom,
       scrollEnabled,
       cameraNonce,
+      locating,
     ],
   );
 
@@ -400,6 +502,7 @@ export function InteractiveMap({
           ref={webViewRef}
           originWhitelist={['*']}
           source={{ html }}
+          onLoadStart={() => setMapReady(false)}
           style={styles.webview}
           javaScriptEnabled
           domStorageEnabled
@@ -452,9 +555,13 @@ export function InteractiveMap({
           {onRetry || webLoadError ? (
             <Pressable
               onPress={() => {
-                setWebLoadError(false);
-                webViewRef.current?.reload();
-                onRetry?.();
+                if (webLoadError) {
+                  setMapReady(false);
+                  setWebLoadError(false);
+                  webViewRef.current?.reload();
+                } else {
+                  onRetry?.();
+                }
               }}
               style={[styles.retryBtn, { backgroundColor: colors.accentDark }]}
             >
@@ -476,8 +583,10 @@ export function InteractiveMap({
         </Text>
       </View>
 
-      {onRecenter ? (
+      {onRecenter || (showLocationControl && currentLocation) ? (
         <Pressable
+          disabled={locating}
+          accessibilityState={{ busy: locating }}
           onPress={handleRecenterPress}
           hitSlop={8}
           accessibilityRole="button"

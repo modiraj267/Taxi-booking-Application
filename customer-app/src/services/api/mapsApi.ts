@@ -23,6 +23,7 @@ export interface PlaceDetailsResponse {
 }
 
 export interface ReverseGeocodeResponse {
+  pickupAddress?: string;
   address: string;
   shortName: string;
   city: string | null;

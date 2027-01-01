@@ -3,10 +3,11 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { radii, spacing, typography } from '../../theme';
 import { useAppTheme } from '../../theme/ThemeContext';
 import type { LatLng } from '../../utils/maps';
-import { InteractiveMap } from '../map/InteractiveMap';
+import { InteractiveMap, LocationPulse } from '../map/InteractiveMap';
 
 
 export function LocationPreview({
+  automatic,
   center,
   currentLocation,
   addressLabel,
@@ -18,6 +19,7 @@ export function LocationPreview({
   onPressRetry,
   onPressManualPickup,
 }: {
+  automatic?: boolean;
   center?: LatLng | null;
   currentLocation?: LatLng | null;
   addressLabel?: string;
@@ -36,16 +38,16 @@ export function LocationPreview({
     <View style={styles.wrap}>
       <View style={styles.headerRow}>
         <Text style={[styles.heading, { color: colors.textPrimary }]} accessibilityRole="header">
-          {center ? 'Pickup location' : 'Your location'}
+          {automatic ? 'Current Location' : center ? 'Pickup location' : 'Your location'}
         </Text>
         {addressLabel ? (
-          <Text style={[styles.addressBadge, { color: colors.textSecondary }]} numberOfLines={1}>
+          <Text style={[styles.addressBadge, { color: colors.textSecondary }]} numberOfLines={2}>
             {addressLabel}
           </Text>
         ) : null}
       </View>
 
-      {!resolvedCenter || errorMessage ? (
+      {(!resolvedCenter && !loading) || errorMessage ? (
         <View
           style={[
             styles.noticeCard,
@@ -54,7 +56,7 @@ export function LocationPreview({
         >
           <Ionicons name="location-outline" size={18} color={colors.accentDark} />
           <Text style={[styles.noticeText, { color: colors.textPrimary }]}>
-            {loading ? 'Finding your location...' : errorMessage || 'Select a pickup point.'}
+            {errorMessage || 'Select a pickup point.'}
           </Text>
           <View style={styles.noticeActions}>
             {onPressRetry && !loading ? (
@@ -71,22 +73,22 @@ export function LocationPreview({
         </View>
       ) : null}
 
-      {resolvedCenter ? <View
+      {resolvedCenter || loading ? <View
         style={[
           styles.mapCard,
           { borderColor: colors.border, backgroundColor: colors.surfaceSunken },
         ]}
       >
-        <InteractiveMap
+        {resolvedCenter ? <InteractiveMap
           center={resolvedCenter}
           zoom={15}
           currentLocation={currentLocation}
           pickup={center && !currentLocation ? center : undefined}
           onRecenter={onRecenter}
           onMapPress={onPressMap}
-          loading={loading}
+          locating={loading}
           onRetry={onPressRetry}
-        />
+        /> : <LocationPulse />}
       </View> : null}
     </View>
   );
@@ -94,19 +96,12 @@ export function LocationPreview({
 
 const styles = StyleSheet.create({
   wrap: { gap: spacing.sm },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-  },
+  headerRow: { gap: spacing.xs },
   heading: {
     ...typography.sectionHeading,
   },
   addressBadge: {
-    flex: 1,
-    textAlign: 'right',
-    ...typography.caption,
+    ...typography.body,
   },
   noticeCard: {
     flexDirection: 'row',

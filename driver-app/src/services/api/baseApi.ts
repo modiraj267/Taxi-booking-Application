@@ -6,8 +6,8 @@ import {
   type FetchBaseQueryError,
 } from '@reduxjs/toolkit/query/react';
 import { APP_TYPE, appConfig } from '../../config/env';
-import { storageService } from '../storageService';
-import type { AuthRefreshResponse, AuthUser } from '../../types';
+import { endSession, renewSession, SessionEnded } from '../session';
+import type { AuthUser } from '../../types';
 import { setAuthenticated, setUnauthenticated } from '../../store/slices/authSlice';
 
 const rawBaseQuery = fetchBaseQuery({
@@ -28,61 +28,44 @@ const RESTRICTION_CODES = new Set([
   'ACCOUNT_RESTRICTED',
 ]);
 
-const baseQueryWithReauth: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> = async (
-  args,
-  api,
-  extraOptions,
-) => {
-  let result = await rawBaseQuery(args, api, extraOptions);
-  const errData = result.error?.data as { code?: string; message?: string } | undefined;
+type SessionState = { auth: { accessToken: string | null; user: AuthUser | null } };
 
-  if (result.error?.status === 403 && errData?.code && RESTRICTION_CODES.has(errData.code)) {
-    await storageService.clearTokens();
-    await storageService.clearPendingChallenge();
-    api.dispatch(setUnauthenticated({ message: errData.message ?? 'Your account is restricted.' }));
-    return result;
+const baseQueryWithReauth: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> = async (
+  args, api, extraOptions,
+) => {
+  const auth = () => (api.getState() as SessionState).auth;
+  const original = auth().accessToken;
+  const owner = auth().user?.id;
+  let usedToken = original;
+  const path = typeof args === 'string' ? args : args.url;
+  let result = await rawBaseQuery(args, api, extraOptions);
+  if (!original || (path.startsWith('/auth/') && path !== '/auth/me')) return result;
+
+  async function expire(token: string, message: string) {
+    if (auth().accessToken !== token) return;
+    await endSession();
+    if (auth().accessToken === token) api.dispatch(setUnauthenticated({ message }));
   }
 
-  if (result.error?.status === 401) {
-    const refreshToken = await storageService.getRefreshToken();
-    if (refreshToken) {
-      const refreshRes = await rawBaseQuery(
-        {
-          url: '/auth/refresh',
-          method: 'POST',
-          body: { refreshToken, appType: APP_TYPE },
-        },
-        api,
-        extraOptions,
-      );
-      if (refreshRes.data) {
-        const tokens = refreshRes.data as AuthRefreshResponse;
-        await storageService.saveTokens(tokens.accessToken, tokens.refreshToken);
-        const me = (api.getState() as { auth: { user: unknown } }).auth.user;
-        if (me) {
-          api.dispatch(
-            setAuthenticated({
-              user: me as AuthUser,
-              accessToken: tokens.accessToken,
-            }),
-          );
-        }
-        result = await rawBaseQuery(args, api, extraOptions);
-      } else {
-        const refErr = refreshRes.error?.data as { code?: string; message?: string } | undefined;
-        await storageService.clearTokens();
-        api.dispatch(
-          setUnauthenticated({
-            message:
-              refErr?.code && RESTRICTION_CODES.has(refErr.code)
-                ? refErr.message ?? 'Your account is restricted.'
-                : refErr?.code === 'SESSION_REVOKED'
-                  ? 'Your session ended. Please sign in again.'
-                  : null,
-          }),
-        );
+  if (result.error?.status === 401 && !api.signal.aborted) {
+    try {
+      if (auth().accessToken === original) {
+        const accessToken = await renewSession();
+        const { user, accessToken: latest } = auth();
+        if (user && latest === original) api.dispatch(setAuthenticated({ user, accessToken }));
       }
+      usedToken = auth().accessToken;
+      if (!usedToken || auth().user?.id !== owner || api.signal.aborted) return result;
+      result = await rawBaseQuery(args, api, extraOptions);
+      if (result.error?.status === 401) await expire(usedToken, 'Your session ended. Please sign in again.');
+    } catch (error) {
+      if (error instanceof SessionEnded) await expire(original, error.message);
+      else return { error: { status: 'FETCH_ERROR', error: 'Could not refresh session. Check your connection.' } };
     }
+  }
+  const detail = result.error?.data as { code?: string; message?: string } | undefined;
+  if (result.error?.status === 403 && detail?.code && RESTRICTION_CODES.has(detail.code)) {
+    if (usedToken) await expire(usedToken, detail.message ?? 'Your account is restricted.');
   }
   return result;
 };

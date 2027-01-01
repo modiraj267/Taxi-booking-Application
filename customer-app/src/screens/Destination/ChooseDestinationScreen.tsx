@@ -79,6 +79,7 @@ export function ChooseDestinationScreen() {
     }
   }, [dispatch, draft.currentLocation, draft.pickup.isManual, draft.pickup.label]);
 
+  const automatic = !draft.pickup.isManual && draft.pickup.lat != null;
   const activePlace = focusedField.type === 'stop'
     ? draft.stops[focusedField.index]
     : draft[focusedField.type];
@@ -182,7 +183,8 @@ export function ChooseDestinationScreen() {
     typeof draft.pickup.lat === 'number' && typeof draft.pickup.lng === 'number';
   const hasValidDestination =
     typeof draft.destination.lat === 'number' && typeof draft.destination.lng === 'number';
-  const canContinue = hasValidPickup && hasValidDestination;
+  const canContinue = hasValidPickup && hasValidDestination &&
+    draft.stops.every(stop => !stop.label.trim() || (stop.lat != null && stop.lng != null));
 
   const openMapPicker = () => {
     const stage = focusedField.type === 'pickup' ? 'confirm_pickup' : 'confirm_drop';
@@ -215,18 +217,26 @@ export function ChooseDestinationScreen() {
               ]}
             >
               <View style={[styles.pickupRing, { borderColor: colors.accentDark }]} />
+              <View style={{ flex: 1, paddingVertical: 6 }}>
               <TextInput maxLength={120} autoCorrect={false}
+                selectTextOnFocus={automatic}
                 autoFocus={field === 'pickup'}
-                value={draft.pickup.label}
+                value={automatic ? 'Current Location' : draft.pickup.label}
                 onChangeText={(txt) =>
                   dispatch(setPickup({ label: txt, lat: null, lng: null, placeId: null, isManual: true }))
                 }
                 onFocus={() => setFocusedField({ type: 'pickup' })}
                 placeholder="Choose pick up point"
                 placeholderTextColor={colors.textMuted}
-                style={[styles.input, { color: colors.textPrimary }]}
+                style={[typography.body, { color: colors.textPrimary, paddingVertical: 4 }]}
                 returnKeyType="next"
               />
+              {automatic && (
+                <Text style={[typography.caption, { color: colors.textSecondary }]} numberOfLines={2}>
+                  {draft.pickup.label}
+                </Text>
+              )}
+              </View>
               {draft.pickup.label.length > 0 ? (
                 <Pressable
                   onPress={() =>
@@ -283,7 +293,16 @@ export function ChooseDestinationScreen() {
                   style={[styles.input, { color: colors.textPrimary }]}
                 />
                 <Pressable
-                  onPress={() => dispatch(removeStop(idx))}
+                  onPress={() => {
+                    dispatch(removeStop(idx));
+                    if (focusedField.type !== 'stop') return;
+                    if (focusedField.index === idx) {
+                      Keyboard.dismiss();
+                      setFocusedField({ type: 'destination' });
+                    } else if (focusedField.index > idx) {
+                      setFocusedField({ type: 'stop', index: focusedField.index - 1 });
+                    }
+                  }}
                   hitSlop={8}
                   accessibilityLabel={`Remove stop ${idx + 1}`}
                 >
@@ -518,11 +537,11 @@ export function ChooseDestinationScreen() {
               if (!canContinue) {
                 openInfo(
                   'Confirm Locations',
-                  'Please select both pickup and destination from suggestions or set them on the map.',
+                  'Select a pickup, a destination and each entered stop from suggestions or on the map.',
                 );
                 return;
               }
-              router.push('/(customer)/choose-ride' as Href);
+              router.navigate('/(customer)/choose-ride' as Href);
             }}
           />
         </View>

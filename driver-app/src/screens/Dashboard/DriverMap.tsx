@@ -1,26 +1,28 @@
+import { useAndroidBack } from '../../navigation/useAndroidBack';
 import { Ionicons } from '@expo/vector-icons';
 import { useDeviceLocation } from '../../services/useDeviceLocation';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { InteractiveMap } from '../../components/map/InteractiveMap';
+import { InteractiveMap, LocationPulse } from '../../components/map/InteractiveMap';
 import { mapsApi, useComputeRouteMutation, type RouteCoordinate, useLazyReverseGeocodeQuery } from '../../services/api/mapsApi';
 import { colors, radii, spacing, typography } from '../../theme';
 import { decodePolyline, formatDistanceKm, formatDurationMin } from '../../utils/maps';
 
 type Destination = RouteCoordinate & { title: string; address: string };
 
-export function DriverMap() {
+export function DriverMap({ visible, livePosition }: { visible: boolean; livePosition?: RouteCoordinate }) {
   const { gps, loading: locating, message, retry, action } = useDeviceLocation();
   const [query, setQuery] = useState('');
   const [term, setTerm] = useState('');
   const [place, setPlace] = useState<Destination>();
   const [picker, setPicker] = useState<RouteCoordinate>();
-  const center = place ?? gps;
+  const center = place ?? gps ?? livePosition;
   const [route, trip] = useComputeRouteMutation();
+  const [retryRoute, setRetryRoute] = useState(0);
   const pending = term !== query.trim();
   const search = mapsApi.useAutocompletePlacesQuery(
     { q: term, ...gps, limit: 10 },
-    { skip: pending || term.length < 2 || !!place },
+    { skip: !visible || pending || term.length < 2 || !!place },
   );
 
   useEffect(() => {
@@ -33,7 +35,7 @@ export function DriverMap() {
     if (!gps || !place) return;
     const request = route({ origin: gps, destination: { lat: place.lat, lng: place.lng } });
     return () => request.abort();
-  }, [gps, place, route]);
+  }, [gps, place, route, retryRoute]);
 
   function edit(value: string) {
     setPlace(undefined);
@@ -41,8 +43,16 @@ export function DriverMap() {
     setQuery(value);
   }
 
+  useAndroidBack(() => {
+    if (!visible) return false;
+    if (picker) setPicker(undefined);
+    else if (query || place) edit('');
+    else return false;
+    return true;
+  });
+
   if (picker) {
-    return <PinPicker initial={picker} gps={gps} cancel={() => setPicker(undefined)}
+    return <PinPicker initial={picker} gps={livePosition ?? gps} cancel={() => setPicker(undefined)}
       confirm={destination => {
         trip.reset();
         setPlace(destination);
@@ -102,12 +112,13 @@ export function DriverMap() {
             style={styles.map}
             center={center}
             zoom={15}
-            currentLocation={gps}
+            currentLocation={livePosition ?? gps}
             pickup={place ? gps : undefined}
             destination={place}
             routeCoordinates={preview ? decodePolyline(preview.polyline) : []}
-            onRecenter={locating ? undefined : retry}
-          /> : (
+            locating={locating}
+            onRecenter={retry}
+          /> : locating ? <LocationPulse /> : (
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
               <Ionicons name="location-outline" size={52} color={colors.accentDark} />
               <Text style={styles.note}>Search for a place or use your location</Text>
@@ -125,14 +136,17 @@ export function DriverMap() {
             )}
             <Text style={styles.title} numberOfLines={1}>
               {preview ? formatDurationMin(preview.durationSeconds) + '  ·  ' + formatDistanceKm(preview.distanceMeters)
-                : locating ? 'Finding your location…' : !gps ? 'Location unavailable'
+                : !gps && !locating ? 'Location unavailable'
                 : trip.isError ? 'Route unavailable' : place ? 'Calculating route…' : 'Plan a drive'}
             </Text>
             <Text style={styles.note} numberOfLines={2}>
-              {message ?? place?.address ?? (gps ? 'Search for a place to preview distance and driving time.' : 'Enable location for directions. You can still search the map.')}
+              {message ?? place?.address ?? (gps || locating ? 'Search for a place to preview distance and driving time.' : 'Enable location for directions. You can still search the map.')}
             </Text>
             {!locating && (!gps || trip.isError) && (
-              <Pressable onPress={retry} hitSlop={8}><Text style={styles.title}>{action}</Text></Pressable>
+              <Pressable onPress={() => {
+                if (gps && trip.isError) setRetryRoute(n => n + 1);
+                else retry();
+              }} hitSlop={8}><Text style={styles.title}>{gps && trip.isError ? 'Retry route' : action}</Text></Pressable>
             )}
           </View>
         </>
@@ -212,7 +226,7 @@ function PinPicker({ initial, gps, cancel, confirm }: {
         </Pressable>
       </View>
       <InteractiveMap style={styles.map} center={initial} currentLocation={gps}
-        fixedCenterPin="drop" onMapMoveStart={moving} onMapMoveEnd={settled} />
+        fixedCenterPin="drop" showLocationControl onMapMoveStart={moving} onMapMoveEnd={settled} />
       <View style={styles.card}>
         <View style={styles.addressSlot}>
         {result ? <Text numberOfLines={2} style={styles.title}>{result.address}</Text>

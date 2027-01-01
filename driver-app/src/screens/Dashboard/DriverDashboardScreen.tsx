@@ -1,7 +1,7 @@
+import { useAndroidBack } from '../../navigation/useAndroidBack';
 import { DriverDispatch } from './DriverDispatch';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   Pressable,
@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { CustomButton } from '../../components/CustomButton';
 import { useLogoutMutation } from '../../services/api/authApi';
-import { baseApi } from '../../services/api/baseApi';
+import { endSession } from '../../services/session';
 import { storageService } from '../../services/storageService';
 import { useAppDispatch, useAppSelector } from '../../store';
 import { setUnauthenticated } from '../../store/slices/authSlice';
@@ -21,11 +21,15 @@ import { colors, radii, shadows, spacing, typography } from '../../theme';
 type TabKey = 'home' | 'trips' | 'account';
 
 export function DriverDashboardScreen() {
-  const router = useRouter();
   const dispatch = useAppDispatch();
   const user = useAppSelector((s) => s.auth.user);
   const [logout, { isLoading }] = useLogoutMutation();
   const [activeTab, setActiveTab] = useState<TabKey>('home');
+  useAndroidBack(() => {
+    if (activeTab === 'home') return false;
+    setActiveTab('home');
+    return true;
+  });
 
   const firstName = (user?.fullName ?? 'Captain').trim().split(/\s+/)[0] ?? 'Captain';
   const initials = (user?.fullName ?? 'D')
@@ -38,14 +42,11 @@ export function DriverDashboardScreen() {
   const statusLabel = (user?.driverStatus ?? 'PENDING_VERIFICATION').replace(/_/g, ' ');
 
   const handleLogout = async () => {
-    console.log('[driver-app][Dashboard] Logging out user:', user?.id);
     const rt = await storageService.getRefreshToken();
     if (rt) await logout({ refreshToken: rt }).catch(() => undefined);
-    await storageService.clearTokens();
-    await storageService.clearPendingChallenge();
-    dispatch(baseApi.util.resetApiState());
+    await endSession();
     dispatch(setUnauthenticated());
-    router.replace('/(auth)/login');
+
   };
 
   return (
@@ -68,7 +69,7 @@ export function DriverDashboardScreen() {
 
           </View>
 
-          <DriverDispatch onRequest={() => setActiveTab('home')} />
+          <DriverDispatch visible={activeTab === 'home'} onRequest={() => setActiveTab('home')} />
         </View>
       {activeTab === 'home' ? null : activeTab === 'trips' ? (
         <View style={styles.centeredTab}>

@@ -110,6 +110,7 @@ export const swaggerSchemas = {
     type: 'object',
     properties: {
       address: { type: 'string', example: 'Ashram Road, Navrangpura, Ahmedabad, Gujarat 380009, India' },
+      pickupAddress: { type: 'string', example: 'Ashram Road, Navrangpura, Ahmedabad' },
       shortName: { type: 'string', example: 'Ashram Road' },
       city: { type: 'string', nullable: true, example: 'Ahmedabad' },
       postalCode: { type: 'string', nullable: true, example: '380009' },

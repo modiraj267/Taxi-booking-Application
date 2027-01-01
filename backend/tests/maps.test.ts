@@ -302,12 +302,27 @@ describe('Maps & Routing API (/api/v1/maps)', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       address: 'Ashram Road, Navrangpura, Ahmedabad, 380009, India',
+      pickupAddress: 'Ashram Road, Ahmedabad',
       shortName: 'Ashram Road',
       city: 'Ahmedabad',
       postalCode: '380009',
       lat: 23.0225123,
       lng: 72.5714456,
     });
+  });
+
+  it('keeps a nearby school out of the GPS pickup address while retaining place details', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({
+      name: 'Example Tuition Centre',
+      display_name: 'Example Tuition Centre, Ashram Road, Navrangpura, Ahmedabad',
+      address: { road: 'Ashram Road', suburb: 'Navrangpura', city: 'Ahmedabad' },
+    })));
+    const res = await request(app)
+      .get('/api/v1/maps/reverse-geocode?lat=23.02&lng=72.57')
+      .set('Authorization', 'Bearer ' + makeToken());
+    expect(res.status).toBe(200);
+    expect(res.body.pickupAddress).toBe('Ashram Road, Navrangpura, Ahmedabad');
+    expect(res.body.shortName).toBe('Example Tuition Centre');
   });
 
   it('Calculates OSRM driving route with ordered stops and maps NoRoute to 422', async () => {

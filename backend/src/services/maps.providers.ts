@@ -31,6 +31,7 @@ export interface PlaceDetailsResult {
 }
 
 export interface ReverseGeocodeResult {
+  pickupAddress: string;
   address: string;
   shortName: string;
   city: string | null;
@@ -389,6 +390,12 @@ export const mapsProviders = {
 
     const addr = payload.address;
     const city = pickCity(addr);
+    // The nearest named feature may be a business unrelated to the pickup.
+    const pickupAddress = joinUniqueParts([
+      addr?.road?.trim() || addr?.pedestrian,
+      addr?.neighbourhood?.trim() || addr?.suburb?.trim() || addr?.city_district,
+      city,
+    ]) || [addr?.state, addr?.postcode].filter(Boolean).join(' ') || [lat.toFixed(5), lng.toFixed(5)].join(', ');
     const shortName =
       payload.name?.trim() ||
       addr?.road?.trim() ||
@@ -400,6 +407,7 @@ export const mapsProviders = {
       `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
 
     return {
+      pickupAddress,
       address: payload.display_name.trim(),
       shortName,
       city,

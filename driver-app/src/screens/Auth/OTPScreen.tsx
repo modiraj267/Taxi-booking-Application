@@ -1,6 +1,7 @@
+import { useAndroidBack } from '../../navigation/useAndroidBack';
 import { Redirect, useRouter } from 'expo-router';
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -13,6 +14,7 @@ import {
 } from 'react-native';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
+import { Loader } from '../../components/Loader';
 import { ErrorState } from '../../components/ErrorState';
 import { OTPInput } from '../../components/OTPInput';
 import { useResendOtpMutation, useVerifyOtpMutation } from '../../services/api/authApi';
@@ -53,15 +55,35 @@ export function OTPScreen() {
   const [resendOtp, { isLoading: resending }] = useResendOtpMutation();
   const [completeProfile, { isLoading: savingProfile }] = useCompleteProfileMutation();
 
+  const busy = useRef(false);
   useEffect(() => {
     if (!pending) return;
+    let timer: ReturnType<typeof setTimeout>;
     const update = () => {
-      setSecondsLeft(Math.max(0, Math.ceil((Date.parse(pending.resendAvailableAt) - Date.now()) / 1000)));
+      const remaining = Date.parse(pending.resendAvailableAt) - Date.now();
+      setSecondsLeft(remaining > 0 ? Math.ceil(remaining / 1000) : 0);
+      if (remaining > 0) timer = setTimeout(update, Math.min(1000, remaining));
     };
     update();
-    const t = setInterval(update, 1000);
-    return () => clearInterval(t);
+    return () => clearTimeout(timer);
   }, [pending]);
+
+  const editNumber = () => {
+    if (busy.current) return;
+    void storageService.clearPendingChallenge();
+    dispatch(setPendingChallenge(null));
+    dispatch(setPendingRegistration(null));
+    if (router.canGoBack()) router.back();
+    else router.replace('/(auth)/login');
+  };
+
+  useAndroidBack(() => {
+    if (!pending && !busy.current) return false;
+    editNumber();
+    return true;
+  });
+
+  if (submitting && status === 'authenticated') return <Loader message="Finishing sign-in..." />;
 
   if (status === 'authenticated' && user && !submitting && !pendingRegistration) {
     const target = user.isProfileComplete ? '/(driver)/home' : '/(auth)/complete-profile';
@@ -99,11 +121,13 @@ export function OTPScreen() {
   const displayPhone = formatDisplayTarget(pending.target, pending.maskedTarget);
 
   const handleVerify = async () => {
+    if (busy.current) return;
     setError(null);
     if (otp.length !== 6) {
       setError('Enter all 6 digits of your verification code.');
       return;
     }
+    busy.current = true;
     setSubmitting(true);
     try {
       const res = await verifyOtp({ challengeId: pending.challengeId, otp }).unwrap();
@@ -141,12 +165,14 @@ export function OTPScreen() {
         (e as { data?: { message?: string } })?.data?.message ??
         'Verification failed. Check the code and try again.';
       setError(msg);
+      busy.current = false;
       setSubmitting(false);
     }
   };
 
   const handleResend = async () => {
-    if (secondsLeft > 0 || resending) return;
+    if (secondsLeft > 0 || busy.current) return;
+    busy.current = true;
     setError(null);
     try {
       const res = await resendOtp({ challengeId: pending.challengeId }).unwrap();
@@ -163,20 +189,22 @@ export function OTPScreen() {
     } catch (e) {
       const msg = (e as { data?: { message?: string } })?.data?.message ?? 'Unable to resend code right now.';
       setError(msg);
+    } finally {
+      busy.current = false;
     }
   };
 
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
-        <CustomHeader onBack={() => router.back()} />
+        <CustomHeader onBack={editNumber} />
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View style={styles.headingWrap}>
             <Text style={styles.title}>Enter OTP</Text>
             <Text style={styles.subtitle}>Enter OTP Received On Your Mobile Number</Text>
             <View style={styles.phoneRow}>
               <Text style={styles.phoneText}>{displayPhone}</Text>
-              <Pressable onPress={() => router.back()} hitSlop={8}>
+              <Pressable onPress={editNumber} hitSlop={8}>
                 <Text style={styles.editText}>Edit</Text>
               </Pressable>
             </View>
@@ -193,7 +221,7 @@ export function OTPScreen() {
           />
 
           <View style={styles.resendWrap}>
-            <Pressable onPress={() => void handleResend()} disabled={secondsLeft > 0 || resending} hitSlop={8}>
+            <Pressable onPress={() => void handleResend()} disabled={secondsLeft > 0 || resending || submitting} hitSlop={8}>
               <Text style={[styles.resendText, secondsLeft > 0 && styles.resendMuted]}>
                 {resending
                   ? 'Sending new code...'
@@ -211,6 +239,7 @@ export function OTPScreen() {
             <CustomButton
               label="Continue"
               onPress={() => void handleVerify()}
+              disabled={resending || otp.length !== 6}
               loading={verifying || savingProfile || submitting}
             />
           </View>

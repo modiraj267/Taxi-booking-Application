@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { io } from 'socket.io-client';
 import { appConfig } from '../../config/env';
@@ -41,26 +41,55 @@ export function rideError(error: unknown) {
   return (error as { data?: { message?: string } })?.data?.message || 'Unable to sync ride. Check your connection.';
 }
 
+const selectSnapshot = ridesApi.endpoints.rideState.select();
+
 export function useDispatchState() {
   const token = useAppSelector(s => s.auth.accessToken);
-  const [foreground, setForeground] = useState(AppState.currentState !== 'background');
+  const [foreground, setForeground] = useState(AppState.currentState === 'active' || AppState.currentState == null);
+  const [connected, setConnected] = useState(false);
+  const active = useAppSelector(s => {
+    const data = selectSnapshot(s).data;
+    return !!(data?.ride || data?.offer);
+  });
   const state = ridesApi.useRideStateQuery(undefined, {
-    skip: !token, pollingInterval: foreground ? 10000 : 0, refetchOnMountOrArgChange: true,
+    skip: !token, pollingInterval: foreground ? (connected && !active ? 60000 : 10000) : 0, refetchOnMountOrArgChange: true,
   });
   const { refetch } = state;
+  const fetching = useRef(state.isFetching);
+  fetching.current = state.isFetching;
   useEffect(() => {
     const sub = AppState.addEventListener('change', status => setForeground(status === 'active'));
     return () => sub.remove();
   }, []);
   useEffect(() => {
+    setConnected(false);
     if (!foreground || !token) return;
     const socket = io(appConfig.apiBaseUrl.split('/').slice(0, 3).join('/'), {
       transports: ['websocket'], auth: { token }, forceNew: true,
+      reconnectionAttempts: 5, reconnectionDelay: 1500, reconnectionDelayMax: 15000,
     });
-    const sync = () => { void refetch(); };
-    socket.on('connect', sync);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let disposed = false;
+    const sync = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!disposed) void refetch();
+      }, 150);
+    };
+    let first = true;
+    socket.on('connect', () => {
+      setConnected(true);
+      if (!first || !fetching.current) sync();
+      first = false;
+    });
+    socket.on('disconnect', () => setConnected(false));
     socket.on('ride:changed', sync);
-    return () => { socket.disconnect(); };
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      socket.removeAllListeners();
+      socket.disconnect();
+    };
   }, [token, foreground, refetch]);
   return { ...state, foreground };
 }

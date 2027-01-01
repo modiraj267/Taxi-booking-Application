@@ -8,7 +8,7 @@ import { colors, typography } from '../../theme';
 import { decodePolyline, formatDistanceKm, formatDurationMin, type LatLng } from '../../utils/maps';
 import { DriverMap } from './DriverMap';
 
-export function DriverDispatch({ onRequest }: { onRequest: () => void }) {
+export function DriverDispatch({ visible, onRequest }: { visible: boolean; onRequest: () => void }) {
   const { data, foreground, refetch, isError } = useDispatchState();
   const [send, action] = ridesApi.useRideActionMutation();
   const [publish] = ridesApi.useRideActionMutation();
@@ -24,6 +24,8 @@ export function DriverDispatch({ onRequest }: { onRequest: () => void }) {
   const tracking = available || !!ride;
   const kind = ride?.vehicle ?? vehicle;
   const current = useRef<LatLng | undefined>(undefined);
+  const actionPending = useRef(false);
+  const presenceQueue = useRef<Promise<unknown>>(Promise.resolve());
 
   const showHome = useRef(onRequest);
   showHome.current = onRequest;
@@ -38,22 +40,35 @@ export function DriverDispatch({ onRequest }: { onRequest: () => void }) {
     let timer: ReturnType<typeof setInterval> | undefined;
     let sending = false;
     let lastFix = 0;
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
+    function queuePresence(body: object, offline = false) {
+      const task = presenceQueue.current.then(async () => {
+        if (!disposed || offline) await publish({ path: 'presence', body }).unwrap();
+      });
+      presenceQueue.current = task.catch(() => undefined);
+      return task;
+    }
     async function heartbeat() {
       if (disposed || sending) return;
-      if (!current.current || Date.now() - lastFix > 25000) {
-        setOnline(false);
-        setError('Waiting for a fresh GPS position.');
-        try {
-          const fix = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-          if (disposed || Date.now() - fix.timestamp > 25000) return;
-          lastFix = fix.timestamp;
-          current.current = { lat: fix.coords.latitude, lng: fix.coords.longitude };
-          setGps(current.current);
-        } catch { return; }
-      }
       sending = true;
       try {
-        await publish({ path: 'presence', body: { online: true, vehicle: kind, location: current.current } }).unwrap();
+        if (!current.current || Date.now() - lastFix > 25000) {
+          setOnline(false);
+          setError('Waiting for a fresh GPS position.');
+          const fix = await Promise.race([
+            Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+            new Promise<never>((_, reject) => {
+              watchdog = setTimeout(() => reject(new Error('GPS timeout')), 15000);
+            }),
+          ]);
+          if (disposed || Date.now() - fix.timestamp > 25000) return;
+          if (fix.timestamp > lastFix) {
+            lastFix = fix.timestamp;
+            current.current = { lat: fix.coords.latitude, lng: fix.coords.longitude };
+            setGps(current.current);
+          }
+        }
+        await queuePresence({ online: true, vehicle: kind, location: current.current });
         if (!disposed) {
           setOnline(true);
           setError('');
@@ -64,7 +79,7 @@ export function DriverDispatch({ onRequest }: { onRequest: () => void }) {
           setError(rideError(e));
           if ((e as { status?: number }).status === 403) setAvailable(false);
         }
-      } finally { sending = false; }
+      } finally { clearTimeout(watchdog); sending = false; }
     }
     async function watch() {
       try {
@@ -97,18 +112,20 @@ export function DriverDispatch({ onRequest }: { onRequest: () => void }) {
       clearInterval(timer);
       current.current = undefined;
       setOnline(false);
-      void publish({ path: 'presence', body: { online: false } });
+      clearTimeout(watchdog);
+      void queuePresence({ online: false }, true).catch(() => undefined);
     };
   }, [tracking, foreground, kind, publish]);
 
   async function act(name: string) {
-    if (!trip) return;
+    if (!trip || actionPending.current) return;
+    actionPending.current = true;
     try {
       await send({ path: trip.id + '/' + name, body: name === 'start' ? { otp } : {} }).unwrap();
       setOtp('');
       if (name === 'complete') Alert.alert('Trip completed');
     } catch (e) { Alert.alert('Ride update', rideError(e)); }
-    finally { void refetch(); }
+    finally { actionPending.current = false; void refetch(); }
   }
 
   return (
@@ -156,7 +173,7 @@ export function DriverDispatch({ onRequest }: { onRequest: () => void }) {
             }}><Text style={{ color: colors.error }}>{ride ? 'Cancel ride' : 'Decline'}</Text></Pressable>
           )}
         </ScrollView>
-      ) : <DriverMap />}
+      ) : <DriverMap visible={visible} livePosition={online ? gps : undefined} />}
     </View>
   );
 }
