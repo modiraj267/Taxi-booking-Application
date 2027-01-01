@@ -9,6 +9,7 @@ import { authenticateMobile } from '../middlewares/auth.middleware';
 import { DriverModel } from '../models';
 import { tokenService } from '../services/token.service';
 import { mapsService } from '../services/maps.service';
+import { calculateFare, estimateFares } from '../services/fare.service';
 
 const coord = z.object({ lat: z.number().min(-85).max(85), lng: z.number().min(-180).max(180) });
 const spot = coord.extend({ label: z.string().trim().min(1).max(500) });
@@ -20,6 +21,18 @@ const presence = z.discriminatedUnion('online', [
   z.object({ online: z.literal(false) }),
   z.object({ online: z.literal(true), location: coord, vehicle }),
 ]);
+const estimateInput = z.object({
+  origin: coord,
+  destination: coord,
+  stops: z.array(coord).max(5).default([]),
+});
+const fareSchema = new Schema({
+  currency: { type: String, default: 'INR' },
+  baseFare: Number,
+  distanceFare: Number,
+  timeFare: Number,
+  total: Number,
+}, { _id: false });
 const point = new Schema({ lat: Number, lng: Number, label: String }, { _id: false });
 const schema = new Schema({
   customer: { type: String, required: true }, driver: String, driverName: String,
@@ -27,6 +40,7 @@ const schema = new Schema({
   pickup: point, destination: point, stops: [point], vehicle: String,
   offered: [String], expires: Date, otp: String, attempts: { type: Number, default: 0 },
   distanceMeters: Number, durationSeconds: Number, polyline: String,
+  fare: fareSchema, paymentMethod: { type: String, default: 'cash' },
 }, { timestamps: true });
 // Atomic acceptance on one document plus uniqueness across competing rides.
 schema.index({ customer: 1 }, { unique: true, partialFilterExpression: { active: true } });
@@ -120,9 +134,15 @@ async function nearby(input: z.infer<typeof booking>, customer: string) {
 }
 
 function view(ride: Trip, customer: boolean) {
-  const { _id, status, pickup, destination, stops, vehicle, distanceMeters, durationSeconds, polyline, driverName } = ride;
-  return { id: String(_id), status, pickup, destination, stops, vehicle, distanceMeters, durationSeconds,
-    polyline, driverName, otp: customer && ['accepted', 'arrived'].includes(status) ? ride.otp : undefined };
+  const {
+    _id, status, pickup, destination, stops, vehicle,
+    distanceMeters, durationSeconds, polyline, driverName, fare, paymentMethod,
+  } = ride;
+  return {
+    id: String(_id), status, pickup, destination, stops, vehicle,
+    distanceMeters, durationSeconds, polyline, driverName, fare, paymentMethod,
+    otp: customer && ['accepted', 'arrived'].includes(status) ? ride.otp : undefined,
+  };
 }
 
 export const rideRoutes = Router();
@@ -181,6 +201,16 @@ rideRoutes.post('/presence', async (req, res) => {
   return res.json({ online: data.online });
 });
 
+rideRoutes.post('/estimate', async (req, res) => {
+  const parsed = estimateInput.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ message: 'Choose a valid pickup, stops and destination.' });
+  const route = await mapsService.route(parsed.data);
+  return res.json({
+    ...route,
+    ...estimateFares(route.distanceMeters, route.durationSeconds),
+  });
+});
+
 rideRoutes.post('/request', async (req, res) => {
   const { userId, appType } = req.auth!;
   const parsed = booking.safeParse(req.body);
@@ -190,10 +220,14 @@ rideRoutes.post('/request', async (req, res) => {
     return res.status(409).json({ message: 'You already have an active ride.' });
   }
   const route = await mapsService.route({ origin: input.pickup, destination: input.destination, stops: input.stops });
+  const fare = calculateFare(input.vehicle, route.distanceMeters, route.durationSeconds);
   const offered = await nearby(input, userId);
   if (!offered.length) return res.status(409).json({ message: 'No available drivers within 5 km. Try again shortly.' });
   try {
-    const ride = await Ride.create({ ...input, ...route, customer: userId, offered, expires: new Date(Date.now() + 60000) });
+    const ride = await Ride.create({
+      ...input, ...route, fare, paymentMethod: 'cash',
+      customer: userId, offered, expires: new Date(Date.now() + 60000),
+    });
     notify(ride);
     return res.status(201).json(view(ride, true));
   } catch (error) {

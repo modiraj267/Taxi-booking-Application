@@ -181,10 +181,19 @@ exports.mapsProviders = {
                 lng,
                 distanceMeters,
             });
-            if (items.length >= params.limit)
-                break;
         }
-        return items;
+        // Keep provider relevance across different titles, sorting namesakes by proximity.
+        const groups = new Map();
+        for (const item of items) {
+            const key = item.title.trim().toLowerCase();
+            const group = groups.get(key) ?? [];
+            group.push(item);
+            groups.set(key, group);
+        }
+        for (const group of groups.values()) {
+            group.sort((a, b) => (a.distanceMeters ?? 0) - (b.distanceMeters ?? 0));
+        }
+        return items.slice(0, params.limit).map(item => groups.get(item.title.trim().toLowerCase()).shift());
     },
     async placeDetails(placeId) {
         const env = (0, env_1.getEnv)();
@@ -235,6 +244,12 @@ exports.mapsProviders = {
         }
         const addr = payload.address;
         const city = pickCity(addr);
+        // The nearest named feature may be a business unrelated to the pickup.
+        const pickupAddress = joinUniqueParts([
+            addr?.road?.trim() || addr?.pedestrian,
+            addr?.neighbourhood?.trim() || addr?.suburb?.trim() || addr?.city_district,
+            city,
+        ]) || [addr?.state, addr?.postcode].filter(Boolean).join(' ') || [lat.toFixed(5), lng.toFixed(5)].join(', ');
         const shortName = payload.name?.trim() ||
             addr?.road?.trim() ||
             addr?.pedestrian?.trim() ||
@@ -244,6 +259,7 @@ exports.mapsProviders = {
             payload.display_name.split(',')[0]?.trim() ||
             `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
         return {
+            pickupAddress,
             address: payload.display_name.trim(),
             shortName,
             city,

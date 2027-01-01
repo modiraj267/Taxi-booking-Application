@@ -12,8 +12,10 @@ import {
   Text,
   View,
 } from 'react-native';
+import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
+import { HeroBadge } from '../../components/HeroBadge';
 import { Loader } from '../../components/Loader';
 import { ErrorState } from '../../components/ErrorState';
 import { OTPInput } from '../../components/OTPInput';
@@ -50,6 +52,7 @@ export function OTPScreen() {
   const [error, setError] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(60);
   const [submitting, setSubmitting] = useState(false);
+  const reducedMotion = useReducedMotion();
 
   const [verifyOtp, { isLoading: verifying }] = useVerifyOtpMutation();
   const [resendOtp, { isLoading: resending }] = useResendOtpMutation();
@@ -197,9 +200,19 @@ export function OTPScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
-        <CustomHeader onBack={editNumber} />
+        <CustomHeader elevated onBack={editNumber} />
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <View style={styles.headingWrap}>
+          <Animated.View
+            entering={reducedMotion ? undefined : FadeInDown.duration(280)}
+            style={styles.badgeWrap}
+          >
+            <HeroBadge icon="phone-portrait-outline" accentIcon="shield-checkmark" />
+          </Animated.View>
+
+          <Animated.View
+            entering={reducedMotion ? undefined : FadeInDown.delay(60).duration(280)}
+            style={styles.headingWrap}
+          >
             <Text style={styles.title}>Enter OTP</Text>
             <Text style={styles.subtitle}>Enter OTP Received On Your Mobile Number</Text>
             <View style={styles.phoneRow}>
@@ -208,17 +221,20 @@ export function OTPScreen() {
                 <Text style={styles.editText}>Edit</Text>
               </Pressable>
             </View>
-          </View>
+          </Animated.View>
 
           {error && <ErrorState message={error} />}
 
-          <OTPInput
-            value={otp}
-            onChangeText={(v) => {
-              setOtp(v);
-              if (error) setError(null);
-            }}
-          />
+          <Animated.View entering={reducedMotion ? undefined : FadeInDown.delay(110).duration(280)}>
+            <OTPInput
+              value={otp}
+              error={error}
+              onChangeText={(v) => {
+                setOtp(v);
+                if (error) setError(null);
+              }}
+            />
+          </Animated.View>
 
           <View style={styles.resendWrap}>
             <Pressable onPress={() => void handleResend()} disabled={secondsLeft > 0 || resending || submitting} hitSlop={8}>
@@ -234,16 +250,16 @@ export function OTPScreen() {
               <Text style={styles.devHint}>Dev mode: check backend terminal for your 6-digit OTP.</Text>
             ) : null}
           </View>
-
-          <View style={styles.btnWrap}>
-            <CustomButton
-              label="Continue"
-              onPress={() => void handleVerify()}
-              disabled={resending || otp.length !== 6}
-              loading={verifying || savingProfile || submitting}
-            />
-          </View>
         </ScrollView>
+
+        <View style={styles.footer}>
+          <CustomButton
+            label="Continue"
+            onPress={() => void handleVerify()}
+            disabled={resending || otp.length !== 6}
+            loading={verifying || savingProfile || submitting}
+          />
+        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -259,14 +275,16 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
   },
   scroll: {
+    flexGrow: 1,
     paddingHorizontal: spacing.xl,
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.xxl,
-    gap: spacing.xxl,
+    paddingTop: spacing.xxl,
+    paddingBottom: spacing.xl,
+    gap: spacing.xl,
   },
-  headingWrap: { alignItems: 'center', gap: spacing.xs, marginTop: spacing.sm },
-  title: { ...typography.title, fontSize: 22, fontWeight: '700', color: colors.textPrimary },
-  subtitle: { ...typography.caption, fontSize: 13, color: colors.textSecondary, textAlign: 'center' },
+  badgeWrap: { alignItems: 'center', marginTop: spacing.xs },
+  headingWrap: { alignItems: 'center', gap: spacing.xs },
+  title: { ...typography.title, fontSize: 20, fontWeight: '600', color: colors.textPrimary },
+  subtitle: { ...typography.caption, fontSize: 12, color: colors.textSecondary, textAlign: 'center' },
   phoneRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -280,5 +298,12 @@ const styles = StyleSheet.create({
   resendText: { fontSize: 13, fontWeight: '600', color: colors.accentDark },
   resendMuted: { color: colors.textMuted },
   devHint: { fontSize: 11, color: colors.textMuted, textAlign: 'center' },
-  btnWrap: { marginTop: spacing.sm },
+  footer: {
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.lg,
+    backgroundColor: colors.surfaceSunken,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
 });

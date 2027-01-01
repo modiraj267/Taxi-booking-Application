@@ -42,7 +42,9 @@ export function CustomerTrip({ ride, location, offline, refresh }: {
         {ride.status === 'searching' && <Text style={{ color: colors.textSecondary }}>Waiting for a driver to accept. Keep this app open.</Text>}
         {ride.driverName && !location && <Text style={{ color: colors.textSecondary }}>Waiting for a fresh driver location.</Text>}
         <Text style={{ color: colors.textPrimary }}>{ride.pickup.label} → {ride.destination.label}</Text>
-        <Text style={{ color: colors.textSecondary }}>{formatDistanceKm(ride.distanceMeters)} · {formatDurationMin(ride.durationSeconds)} · Cash</Text>
+        <Text style={{ color: colors.textSecondary }}>
+          {ride.fare ? `₹${ride.fare.total} · ` : ''}{formatDistanceKm(ride.distanceMeters)} · {formatDurationMin(ride.durationSeconds)} · Cash
+        </Text>
         {ride.status !== 'started' && (
           <Pressable accessibilityRole="button" disabled={state.isLoading} style={{ padding: 12 }}
             onPress={() => Alert.alert('Cancel ride?', 'Your request will be withdrawn.', [

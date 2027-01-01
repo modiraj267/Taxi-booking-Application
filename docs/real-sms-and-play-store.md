@@ -38,3 +38,13 @@ There is a direct conflict between two requested options:
 - Data Safety declaration covering phone number, name, email, and authentication (`REQUIRED`).
 - Compliant **in-app account deletion** flow (`REQUIRED` by Google Play before publishing).
 - Release keystore signing + Google Play App Signing SHA-1/SHA-256 registered (`REQUIRED`).
+
+
+
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------- ARPIT -
+
+Aapde server-side fare calculation implement karyu chhe. Customer pickup ane destination select kare tyare estimate API distance ane duration na base par Auto ane Car banne nu fare calculate kare chhe.
+
+Final booking time e backend farithi selected vehicle nu fare calculate kari MongoDB ma store kare chhe. Customer ane Driver banne ne ride state API through same fare male chhe.
+
+Ride complete thay pachi Driver App ma passenger pasethi ketlu cash collect karvanu chhe eno alert aave chhe.

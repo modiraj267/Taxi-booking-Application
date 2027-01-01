@@ -65,10 +65,19 @@ describe('foreground dispatch', () => {
       socket.once('connect_error', reject);
     });
     const notified = new Promise<void>(resolve => socket.once('ride:changed', resolve));
-    const { body: { id } } = await post('c', 'request', booking).expect(201);
+    const estimate = await post('c', 'estimate', { origin: pickup, destination: booking.destination }).expect(200);
+    expect(estimate.body.fares.auto.total).toBe(42);
+    expect(estimate.body.fares.car.total).toBe(63);
+    const created = await post('c', 'request', booking).expect(201);
+    const id = created.body.id;
+    expect(created.body.fare).toEqual({
+      currency: 'INR', baseFare: 25, distanceFare: 10, timeFare: 7, total: 42,
+    });
+    expect(created.body.paymentMethod).toBe('cash');
     await notified;
     socket.disconnect();
     expect((await state('d1')).offer.id).toBe(id);
+    expect((await state('d1')).offer.fare.total).toBe(42);
     expect((await state('d3')).offer).toBeNull();
     await post('d3', id + '/accept').expect(409);
     await post('c', 'request', booking).expect(409);

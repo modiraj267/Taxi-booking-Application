@@ -1,7 +1,20 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  Easing,
+  FadeIn,
+  FadeInDown,
+  FadeOut,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { CustomButton } from '../../components/CustomButton';
 import { storageService } from '../../services/storageService';
 import { useAppDispatch } from '../../store';
@@ -10,22 +23,129 @@ import { colors, radii, spacing, typography } from '../../theme';
 
 const SLIDES = [
   {
-    icon: 'speedometer' as const,
-    accentIcon: 'car-sport' as const,
-    title: 'Drive As Ride Captain',
-    body: 'Enable multiple services and work any time of the day once verification launches.',
+    key: 'services',
+    icon: 'bicycle' as const,
+    vehicleIcon: 'car-sport' as const,
+    accentIcon: 'location' as const,
+    title: 'Flexible timings and Services',
+    body: 'Enable multiple services and work any time of the day',
   },
   {
-    icon: 'shield-checkmark' as const,
-    accentIcon: 'person' as const,
+    key: 'setup',
+    icon: 'cash' as const,
+    vehicleIcon: 'car' as const,
+    accentIcon: 'checkmark' as const,
     title: 'Quick Captain Setup',
-    body: 'Sign in with your email or mobile number and complete your quick captain profile.',
+    body: 'Sign in with your mobile number and complete your quick captain profile.',
   },
 ];
+
+function OnboardingDot({ active, onPress, label }: { active: boolean; onPress: () => void; label: string }) {
+  const reducedMotion = useReducedMotion();
+  const width = useSharedValue(active ? 36 : 6);
+  const opacity = useSharedValue(active ? 1 : 0.6);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      width.value = active ? 36 : 6;
+      opacity.value = active ? 1 : 0.6;
+      return;
+    }
+    width.value = withSpring(active ? 36 : 6, { damping: 16, stiffness: 220 });
+    opacity.value = withTiming(active ? 1 : 0.6, { duration: 180 });
+  }, [active, opacity, reducedMotion, width]);
+
+  const dotStyle = useAnimatedStyle(() => ({
+    width: width.value,
+    opacity: opacity.value,
+    backgroundColor: active ? colors.accentDark : colors.accent,
+  }));
+
+  return (
+    <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button" accessibilityLabel={label}>
+      <Animated.View style={[styles.dot, dotStyle]} />
+    </Pressable>
+  );
+}
+
+function OnboardingIllustration({ slide }: { slide: (typeof SLIDES)[number] }) {
+  const reducedMotion = useReducedMotion();
+  const floatY = useSharedValue(0);
+  const vehicleX = useSharedValue(0);
+
+  useEffect(() => {
+    if (reducedMotion) return;
+    floatY.value = withRepeat(
+      withSequence(
+        withTiming(-6, { duration: 1700, easing: Easing.inOut(Easing.ease) }),
+        withTiming(0, { duration: 1700, easing: Easing.inOut(Easing.ease) }),
+      ),
+      -1,
+      false,
+    );
+    vehicleX.value = withRepeat(
+      withSequence(
+        withTiming(5, { duration: 2200, easing: Easing.inOut(Easing.ease) }),
+        withTiming(-5, { duration: 2200, easing: Easing.inOut(Easing.ease) }),
+      ),
+      -1,
+      false,
+    );
+  }, [floatY, reducedMotion, vehicleX]);
+
+  const pinStyle = useAnimatedStyle(() => ({ transform: [{ translateY: floatY.value }] }));
+  const vehicleStyle = useAnimatedStyle(() => ({ transform: [{ translateX: vehicleX.value }] }));
+
+  return (
+    <Animated.View
+      key={slide.key}
+      entering={reducedMotion ? undefined : FadeIn.duration(260)}
+      exiting={reducedMotion ? undefined : FadeOut.duration(180)}
+      style={styles.heroCanvas}
+    >
+      <View style={styles.archBackdrop} />
+      <View style={styles.skylineRow}>
+        <View style={[styles.building, { height: 68, width: 22 }]} />
+        <View style={[styles.building, { height: 102, width: 26 }]} />
+        <View style={[styles.building, { height: 84, width: 20 }]} />
+        <View style={[styles.building, { height: 112, width: 28 }]} />
+        <View style={[styles.building, { height: 74, width: 24 }]} />
+      </View>
+
+      <View style={styles.phoneCard}>
+        <View style={styles.phoneNotch} />
+        <View style={styles.phoneScreen}>
+          {slide.key === 'services' ? (
+            <>
+              <View style={styles.routeLineV} />
+              <View style={styles.routeLineH} />
+              <View style={[styles.routePinDot, { top: 14, left: 10 }]} />
+              <View style={[styles.routePinDot, { bottom: 16, right: 10 }]} />
+            </>
+          ) : (
+            <Ionicons name={slide.icon} size={38} color={colors.accentDark} />
+          )}
+        </View>
+      </View>
+
+      <Animated.View style={[styles.vehicleWrap, vehicleStyle]}>
+        <View style={styles.vehicleCircle}>
+          <Ionicons name={slide.vehicleIcon} size={44} color={colors.accentDark} />
+        </View>
+        <Animated.View style={[styles.accentPin, pinStyle]}>
+          <Ionicons name={slide.accentIcon} size={18} color={colors.textInverse} />
+        </Animated.View>
+      </Animated.View>
+
+      <View style={styles.groundLine} />
+    </Animated.View>
+  );
+}
 
 export function OnboardingScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const reducedMotion = useReducedMotion();
   const [index, setIndex] = useState(0);
 
   const slide = SLIDES[index]!;
@@ -54,27 +174,24 @@ export function OnboardingScreen() {
       </View>
 
       <View style={styles.heroWrap}>
-        <View style={styles.outerRing}>
-          <View style={styles.innerCircle}>
-            <Ionicons name={slide.icon} size={72} color={colors.accentDark} />
-          </View>
-          <View style={styles.accentBadge}>
-            <Ionicons name={slide.accentIcon} size={22} color={colors.textInverse} />
-          </View>
-        </View>
+        <OnboardingIllustration slide={slide} />
 
-        <View style={styles.textBlock}>
+        <Animated.View
+          key={`copy-${slide.key}`}
+          entering={reducedMotion ? undefined : FadeInDown.duration(280)}
+          style={styles.textBlock}
+        >
           <Text style={styles.title}>{slide.title}</Text>
           <Text style={styles.body}>{slide.body}</Text>
-        </View>
+        </Animated.View>
 
         <View style={styles.dots}>
           {SLIDES.map((s, i) => (
-            <Pressable
-              key={s.title}
+            <OnboardingDot
+              key={s.key}
+              active={i === index}
               onPress={() => setIndex(i)}
-              hitSlop={8}
-              style={[styles.dot, i === index && styles.dotActive]}
+              label={`Go to slide ${i + 1}`}
             />
           ))}
         </View>
@@ -108,57 +225,149 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xxl,
     gap: spacing.xxl,
   },
-  outerRing: {
-    width: 224,
-    height: 224,
-    borderRadius: 112,
-    backgroundColor: colors.accentSoft,
+  heroCanvas: {
+    width: 288,
+    height: 250,
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
     position: 'relative',
   },
-  innerCircle: {
-    width: 156,
-    height: 156,
-    borderRadius: 78,
-    backgroundColor: colors.accentBanner,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  accentBadge: {
+  archBackdrop: {
     position: 'absolute',
-    bottom: 26,
-    right: 24,
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+    bottom: 24,
+    width: 268,
+    height: 158,
+    borderTopLeftRadius: 134,
+    borderTopRightRadius: 134,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    backgroundColor: colors.accentSoft,
+  },
+  skylineRow: {
+    position: 'absolute',
+    bottom: 24,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 10,
+    opacity: 0.7,
+  },
+  building: {
+    backgroundColor: colors.accentBanner,
+    borderTopLeftRadius: 4,
+    borderTopRightRadius: 4,
+  },
+  phoneCard: {
+    position: 'absolute',
+    left: 34,
+    bottom: 24,
+    width: 82,
+    height: 138,
+    borderRadius: 12,
+    backgroundColor: colors.textPrimary,
+    padding: 5,
+    justifyContent: 'flex-start',
+  },
+  phoneNotch: {
+    width: 26,
+    height: 4,
+    borderRadius: 2,
     backgroundColor: colors.accentDark,
+    alignSelf: 'center',
+    marginBottom: 4,
+  },
+  phoneScreen: {
+    flex: 1,
+    borderRadius: 8,
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 3,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  routeLineV: {
+    position: 'absolute',
+    top: 22,
+    bottom: 24,
+    left: 16,
+    width: 2,
+    backgroundColor: colors.accent,
+  },
+  routeLineH: {
+    position: 'absolute',
+    top: 62,
+    left: 16,
+    right: 16,
+    height: 2,
+    backgroundColor: colors.accent,
+  },
+  routePinDot: {
+    position: 'absolute',
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: colors.error,
+    borderWidth: 2,
     borderColor: colors.surface,
   },
-  textBlock: { alignItems: 'center', gap: spacing.sm },
+  vehicleWrap: {
+    position: 'absolute',
+    right: 26,
+    bottom: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  vehicleCircle: {
+    width: 104,
+    height: 104,
+    borderRadius: 52,
+    backgroundColor: colors.accentBanner,
+    borderWidth: 3,
+    borderColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  accentPin: {
+    position: 'absolute',
+    top: -10,
+    left: 6,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.accentDark,
+    borderWidth: 2.5,
+    borderColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  groundLine: {
+    width: 272,
+    height: 2,
+    borderRadius: 1,
+    backgroundColor: colors.accentBanner,
+    marginBottom: 22,
+  },
+  textBlock: { alignItems: 'center', gap: spacing.md },
   title: {
     ...typography.title,
-    fontSize: 22,
-    fontWeight: '700',
+    fontSize: 20,
+    fontWeight: '600',
     color: colors.textPrimary,
     textAlign: 'center',
   },
   body: {
     ...typography.body,
+    fontSize: 15,
     color: colors.textSecondary,
     textAlign: 'center',
     lineHeight: 22,
-    maxWidth: 290,
+    maxWidth: 288,
   },
   dots: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  dot: { width: 6, height: 6, borderRadius: radii.pill, backgroundColor: colors.accentDotInactive },
-  dotActive: { width: 36, height: 6, backgroundColor: colors.accentDark },
+  dot: { height: 6, borderRadius: radii.pill },
   footer: {
     paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.lg,
     backgroundColor: colors.surfaceSunken,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,

@@ -12,10 +12,12 @@ import {
   Text,
   View,
 } from 'react-native';
+import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { AvailabilitySheet } from '../../components/AvailabilitySheet';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
 import { ErrorState } from '../../components/ErrorState';
+import { HeroBadge } from '../../components/HeroBadge';
 import { LegalContent } from '../../components/LegalContent';
 import {
   DEFAULT_COUNTRY,
@@ -46,6 +48,7 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
   const [sendOtp, { isLoading }] = useSendOtpMutation();
 
   const isRegister = intent === 'REGISTER';
+  const reducedMotion = useReducedMotion();
 
   const handleContinue = async () => {
     if (isLoading) return;
@@ -85,22 +88,35 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
-        <CustomHeader onBack={router.canGoBack() ? () => router.back() : undefined} />
+        <CustomHeader elevated onBack={router.canGoBack() ? () => router.back() : undefined} />
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <View style={styles.headingWrap}>
+          <Animated.View
+            entering={reducedMotion ? undefined : FadeInDown.duration(280)}
+            style={styles.badgeWrap}
+          >
+            <HeroBadge icon="phone-portrait-outline" accentIcon="hand-left-outline" />
+          </Animated.View>
+
+          <Animated.View
+            entering={reducedMotion ? undefined : FadeInDown.delay(60).duration(280)}
+            style={styles.headingWrap}
+          >
             <Text style={styles.title}>Enter Your Mobile Number</Text>
             <Text style={styles.subtitle}>
               {isRegister
                 ? 'Fill your information below or register with your social account.'
                 : 'Fill your information below or sign in with your social account.'}
             </Text>
-          </View>
+          </Animated.View>
 
           {(error || restrictionMessage) && <ErrorState message={error ?? restrictionMessage ?? ''} />}
 
-          <View style={styles.fieldWrap}>
+          <Animated.View
+            entering={reducedMotion ? undefined : FadeInDown.delay(110).duration(280)}
+            style={styles.fieldWrap}
+          >
             <PhoneInput
-              surface="white"
+              surface="sunken"
               country={country}
               onSelectCountry={setCountry}
               value={nationalNumber}
@@ -115,9 +131,7 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
                 Terms of use
               </Text>
             </Text>
-          </View>
-
-          <CustomButton label="Continue" onPress={() => void handleContinue()} loading={isLoading} />
+          </Animated.View>
 
           <View style={styles.dividerRow}>
             <View style={styles.dividerLine} />
@@ -155,6 +169,10 @@ export function LoginScreen({ intent = 'LOGIN' }: { intent?: 'LOGIN' | 'REGISTER
             </Text>
           </Pressable>
         </ScrollView>
+
+        <View style={styles.footer}>
+          <CustomButton label="Continue" onPress={() => void handleContinue()} loading={isLoading} />
+        </View>
       </KeyboardAvoidingView>
 
       <AvailabilitySheet
@@ -180,27 +198,31 @@ const styles = StyleSheet.create({
   scroll: {
     flexGrow: 1,
     paddingHorizontal: spacing.xl,
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.xxl,
+    paddingTop: spacing.xxl,
+    paddingBottom: spacing.xl,
     gap: spacing.xl,
+  },
+  badgeWrap: {
+    alignItems: 'center',
+    marginTop: spacing.xs,
   },
   headingWrap: {
     alignItems: 'center',
     gap: spacing.sm,
-    marginTop: spacing.sm,
   },
   title: {
     ...typography.title,
-    fontSize: 22,
-    fontWeight: '700',
+    fontSize: 20,
+    fontWeight: '600',
     color: colors.textPrimary,
     textAlign: 'center',
   },
   subtitle: {
     ...typography.meta,
+    fontSize: 12,
     color: colors.textSecondary,
     textAlign: 'center',
-    lineHeight: 20,
+    lineHeight: 18,
     maxWidth: 290,
   },
   fieldWrap: { gap: spacing.sm },
@@ -210,7 +232,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    marginTop: spacing.xs,
+    marginTop: spacing.sm,
   },
   dividerLine: {
     flex: 1,
@@ -227,9 +249,9 @@ const styles = StyleSheet.create({
     gap: spacing.xl,
   },
   socialBtn: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
@@ -244,4 +266,12 @@ const styles = StyleSheet.create({
   },
   switchText: { ...typography.meta, color: colors.textSecondary },
   switchAccent: { color: colors.accentDark, fontWeight: '600' },
+  footer: {
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.lg,
+    backgroundColor: colors.surfaceSunken,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
 });

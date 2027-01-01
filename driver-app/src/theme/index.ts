@@ -12,6 +12,7 @@ export const colors = {
   accent: '#FEA524',
   accentDark: '#EB8D00',
   accentSoft: '#FEF6EA',
+  accentCard: '#FFFAF2',
   accentBanner: '#FDE7C2',
   accentDotInactive: '#FBD9A5',
   accentBorder: 'rgba(235, 141, 0, 0.35)',
@@ -22,7 +23,18 @@ export const colors = {
 } as const;
 
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32 } as const;
-export const radii = { sm: 8, control: 10, card: 16, sheet: 24, pill: 999 } as const;
+export const radii = {
+  stat: 6,
+  sm: 8,
+  input: 8,
+  control: 10,
+  offerCard: 12,
+  card: 16,
+  sheet: 24,
+  button: 26,
+  navBar: 30,
+  pill: 999,
+} as const;
 export const shadows = {
   card: {
     shadowColor: '#161020',
@@ -30,6 +42,13 @@ export const shadows = {
     shadowOpacity: 0.08,
     shadowRadius: 6,
     elevation: 2,
+  },
+  floatingCard: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.16,
+    shadowRadius: 6,
+    elevation: 4,
   },
   button: {
     shadowColor: '#EB8D00',
@@ -39,17 +58,17 @@ export const shadows = {
     elevation: 4,
   },
   header: {
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    elevation: 2,
+    shadowColor: '#1D1E20',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 3,
   },
   navBar: {
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
+    shadowOpacity: 0.12,
+    shadowRadius: 9,
     elevation: 8,
   },
 } as const;

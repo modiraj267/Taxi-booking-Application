@@ -77,7 +77,6 @@ exports.accountPermanentDeleteSchema = zod_1.z
     .object({
     scope: zod_1.z.enum(constants_1.ACTION_SCOPES),
     reason: zod_1.z.string().trim().min(5).max(500),
-    confirmationText: zod_1.z.string().trim().min(5).max(80),
 })
     .strict();
 exports.bulkActionSchema = zod_1.z

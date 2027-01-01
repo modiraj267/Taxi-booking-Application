@@ -6,7 +6,7 @@ exports.isoOrNull = isoOrNull;
 exports.redactMessage = redactMessage;
 exports.escapeRegex = escapeRegex;
 function maskPhoneNumber(e164) {
-    if (!e164)
+    if (!e164 || typeof e164 !== 'string')
         return '—';
     const digits = e164.replace(/\D/g, '');
     if (digits.length < 6)

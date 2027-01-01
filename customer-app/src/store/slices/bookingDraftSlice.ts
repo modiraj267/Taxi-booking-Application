@@ -16,11 +16,23 @@ export interface SpotCoord {
   yRatio: number; // legacy fallback ratio
 }
 
+export interface FareEstimate {
+  currency: 'INR';
+  baseFare: number;
+  distanceFare: number;
+  timeFare: number;
+  total: number;
+}
+
 export interface RouteSummaryState {
   distanceMeters: number;
   durationSeconds: number;
   polyline: string;
   routeKey: string;
+  fares?: {
+    auto: FareEstimate;
+    car: FareEstimate;
+  };
 }
 
 export interface CurrentLocationState {

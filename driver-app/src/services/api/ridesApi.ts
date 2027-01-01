@@ -7,6 +7,13 @@ import { baseApi } from './baseApi';
 import type { RouteCoordinate } from './mapsApi';
 
 export type RidePoint = RouteCoordinate & { label: string };
+export type FareBreakdown = {
+  currency: 'INR';
+  baseFare: number;
+  distanceFare: number;
+  timeFare: number;
+  total: number;
+};
 export type Ride = {
   id: string;
   pickup: RidePoint;
@@ -15,6 +22,8 @@ export type Ride = {
   vehicle: 'auto' | 'car';
   driverName?: string;
   otp?: string;
+  fare?: FareBreakdown;
+  paymentMethod?: string;
   status: 'searching' | 'accepted' | 'arrived' | 'started';
   distanceMeters: number;
   durationSeconds: number;

@@ -3,6 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+const rides_routes_1 = require("./routes/rides.routes");
 const node_http_1 = __importDefault(require("node:http"));
 const app_1 = require("./app");
 const database_1 = require("./config/database");
@@ -15,6 +16,7 @@ async function bootstrap() {
     otp_service_1.otpService.sweepExpiredInbox();
     const app = (0, app_1.createApp)();
     const server = node_http_1.default.createServer(app);
+    const sockets = (0, rides_routes_1.attachDispatch)(server);
     server.requestTimeout = env.REQUEST_TIMEOUT_MS;
     try {
         await (0, database_1.connectMongo)();
@@ -39,6 +41,7 @@ async function bootstrap() {
     });
     const shutdown = async (signal) => {
         logger_1.logger.info({ signal }, 'Shutting down gracefully');
+        sockets.disconnectSockets(true);
         server.close(async () => {
             await Promise.allSettled([(0, database_1.disconnectMongo)(), (0, redis_1.disconnectRedis)()]);
             process.exit(0);

@@ -17,7 +17,7 @@ import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
 import { InteractiveMap } from '../../components/map/InteractiveMap';
 import { VehicleCard } from '../../components/VehicleCard';
-import { useComputeRouteMutation } from '../../services/api/mapsApi';
+import { ridesApi } from '../../services/api/ridesApi';
 import { useAppDispatch, useAppSelector } from '../../store';
 import {
   setPromoCode,
@@ -42,7 +42,7 @@ export function ChooseRideScreen() {
   const params = useLocalSearchParams<{ mode?: string }>();
   const { colors } = useAppTheme();
   const draft = useAppSelector((s) => s.bookingDraft);
-  const [computeRoute] = useComputeRouteMutation();
+  const [estimateRide] = ridesApi.useEstimateRideMutation();
 
   const [scheduleMode, setScheduleMode] = useState(
     params.mode === 'schedule' || Boolean(draft.scheduledAtLabel),
@@ -91,13 +91,13 @@ export function ChooseRideScreen() {
       .join(';');
   }, [pickupPoint, dropPoint, validStops]);
 
-  const inFlight = useRef<ReturnType<typeof computeRoute> | undefined>(undefined);
+  const inFlight = useRef<ReturnType<typeof estimateRide> | undefined>(undefined);
   const fetchRoute = useCallback(async () => {
     if (!pickupPoint || !dropPoint || !routeKey) return;
     setRouteLoading(true);
     setRouteError(null);
     inFlight.current?.abort();
-    const request = computeRoute({ origin: pickupPoint, destination: dropPoint, stops: validStops });
+    const request = estimateRide({ origin: pickupPoint, destination: dropPoint, stops: validStops });
     inFlight.current = request;
     try {
       const res = await request.unwrap();
@@ -108,6 +108,7 @@ export function ChooseRideScreen() {
           durationSeconds: res.durationSeconds,
           polyline: res.polyline,
           routeKey,
+          fares: res.fares,
         }),
       );
     } catch (err) {
@@ -124,11 +125,12 @@ export function ChooseRideScreen() {
         setRouteLoading(false);
       }
     }
-  }, [computeRoute, dispatch, dropPoint, pickupPoint, routeKey, validStops]);
+  }, [dispatch, dropPoint, estimateRide, pickupPoint, routeKey, validStops]);
 
   useEffect(() => {
-    if (routeKey && draft.routeSummary?.routeKey !== routeKey) void fetchRoute();
-    else {
+    if (routeKey && (draft.routeSummary?.routeKey !== routeKey || !draft.routeSummary?.fares)) {
+      void fetchRoute();
+    } else {
       setRouteLoading(false);
       setRouteError(null);
     }
@@ -136,7 +138,7 @@ export function ChooseRideScreen() {
       inFlight.current?.abort();
       inFlight.current = undefined;
     };
-  }, [draft.routeSummary?.routeKey, fetchRoute, routeKey]);
+  }, [draft.routeSummary?.fares, draft.routeSummary?.routeKey, fetchRoute, routeKey]);
 
   const routeCoordinates = useMemo(
     () => (draft.routeSummary?.polyline ? decodePolyline(draft.routeSummary.polyline) : []),
@@ -149,6 +151,11 @@ export function ChooseRideScreen() {
   const durationText = draft.routeSummary
     ? formatDurationMin(draft.routeSummary.durationSeconds)
     : '-- min';
+  const autoFare = draft.routeSummary?.fares?.auto;
+  const carFare = draft.routeSummary?.fares?.car;
+  const selectedFare = draft.selectedVehicle === 'auto' ? autoFare : carFare;
+  const formatFare = (fare?: { total: number }) =>
+    routeLoading ? 'Calculating…' : fare ? `₹${fare.total}` : routeError ? 'Fare unavailable' : 'Fare --';
 
   const applyScheduleSlot = () => {
     const trimmed = scheduleInput.trim();
@@ -249,7 +256,7 @@ export function ChooseRideScreen() {
           <VehicleCard
             title="Auto"
             seatsLabel="3 seats"
-            fareLabel="Fare API pending"
+            fareLabel={formatFare(autoFare)}
             etaLabel={draft.routeSummary ? `${durationText} • ${distanceText}` : 'ETA --'}
             selected={draft.selectedVehicle === 'auto'}
             imageSource={AUTO_IMG}
@@ -258,7 +265,7 @@ export function ChooseRideScreen() {
           <VehicleCard
             title="Car"
             seatsLabel="4 seats"
-            fareLabel="Fare API pending"
+            fareLabel={formatFare(carFare)}
             etaLabel={draft.routeSummary ? `${durationText} • ${distanceText}` : 'ETA --'}
             selected={draft.selectedVehicle === 'car'}
             fallbackIcon="car-sport"
@@ -340,7 +347,7 @@ export function ChooseRideScreen() {
             <View style={styles.scheduleFooter}>
               <View style={{ flex: 1 }}>
                 <CustomButton
-                  label="Confirm Request"
+                  label={selectedFare ? `Confirm Request · ₹${selectedFare.total}` : 'Confirm Request'}
                   disabled={routeLoading || !pickupPoint || !dropPoint}
                   onPress={() =>
                     router.push({

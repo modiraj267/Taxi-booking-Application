@@ -172,21 +172,25 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 50,
-    borderRadius: radii.sm,
+    minHeight: 46,
+    borderRadius: radii.input,
     borderWidth: 1,
     paddingHorizontal: spacing.md,
   },
   rowWhite: {
     backgroundColor: colors.surface,
-    borderColor: '#EAEAEA',
-    ...shadows.card,
+    borderColor: colors.borderStrong,
   },
   rowSunken: {
     backgroundColor: colors.surfaceSunken,
-    borderColor: '#EBEBEB',
+    borderColor: colors.borderStrong,
+    ...shadows.card,
   },
-  rowFocused: { borderColor: colors.accentDark, borderWidth: 1.5 },
+  rowFocused: {
+    borderColor: colors.accentDark,
+    borderWidth: 1.5,
+    backgroundColor: colors.surface,
+  },
   rowError: { borderColor: colors.error },
   countryBtn: {
     flexDirection: 'row',

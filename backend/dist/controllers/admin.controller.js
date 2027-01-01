@@ -227,7 +227,6 @@ exports.adminController = {
             userId: String(req.params.id),
             scope: req.body.scope,
             reason: req.body.reason,
-            confirmationText: req.body.confirmationText,
             actor: actorFrom(req),
             requestId: req.requestId,
         });

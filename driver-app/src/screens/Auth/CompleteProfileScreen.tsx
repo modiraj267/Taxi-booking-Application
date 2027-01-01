@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -12,9 +12,17 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import Animated, {
+  FadeInDown,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { CustomButton } from '../../components/CustomButton';
 import { CustomHeader } from '../../components/CustomHeader';
 import { ErrorState } from '../../components/ErrorState';
+import { HeroBadge } from '../../components/HeroBadge';
 import {
   DEFAULT_COUNTRY,
   PhoneInput,
@@ -32,7 +40,7 @@ import {
   updateUser,
   type PendingChallenge,
 } from '../../store/slices/authSlice';
-import { colors, radii, shadows, spacing, typography } from '../../theme';
+import { colors, radii, spacing, typography } from '../../theme';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -50,6 +58,71 @@ function formatVerifiedPhone(raw?: string | null, masked?: string | null): strin
   }
   if (masked && masked !== '—') return masked;
   return '';
+}
+
+function OutlinedField({
+  label,
+  value,
+  placeholder,
+  editable = true,
+  keyboardType,
+  autoCapitalize,
+  autoComplete,
+  autoCorrect,
+  textContentType,
+  onChangeText,
+}: {
+  label: string;
+  value: string;
+  placeholder: string;
+  editable?: boolean;
+  keyboardType?: React.ComponentProps<typeof TextInput>['keyboardType'];
+  autoCapitalize?: React.ComponentProps<typeof TextInput>['autoCapitalize'];
+  autoComplete?: React.ComponentProps<typeof TextInput>['autoComplete'];
+  autoCorrect?: boolean;
+  textContentType?: React.ComponentProps<typeof TextInput>['textContentType'];
+  onChangeText: (txt: string) => void;
+}) {
+  const [focused, setFocused] = useState(false);
+  const reducedMotion = useReducedMotion();
+  const floated = useSharedValue(focused || value.length > 0 ? 1 : 0);
+
+  const showLabel = focused || value.length > 0;
+  useEffect(() => {
+    floated.value = reducedMotion ? (showLabel ? 1 : 0) : withTiming(showLabel ? 1 : 0, { duration: 150 });
+  }, [floated, reducedMotion, showLabel]);
+
+  const labelStyle = useAnimatedStyle(() => ({
+    opacity: floated.value,
+    transform: [{ translateY: (1 - floated.value) * 6 }],
+  }));
+
+  return (
+    <View style={styles.floatingWrap}>
+      <Animated.View pointerEvents="none" style={[styles.floatingLabelWrap, labelStyle]}>
+        <Text style={[styles.floatingLabel, focused && styles.floatingLabelFocused]}>{label}</Text>
+      </Animated.View>
+      <TextInput
+        style={[
+          styles.input,
+          focused && styles.inputFocused,
+          !editable && styles.inputReadOnly,
+        ]}
+        placeholder={showLabel ? '' : placeholder}
+        placeholderTextColor={colors.textSecondary}
+        editable={editable}
+        keyboardType={keyboardType}
+        autoCapitalize={autoCapitalize}
+        autoComplete={autoComplete}
+        autoCorrect={autoCorrect}
+        textContentType={textContentType}
+        value={value}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onChangeText={onChangeText}
+      />
+    </View>
+  );
 }
 
 export function CompleteProfileScreen({ mode = 'COMPLETE' }: { mode?: 'REGISTER' | 'COMPLETE' }) {
@@ -80,6 +153,7 @@ export function CompleteProfileScreen({ mode = 'COMPLETE' }: { mode?: 'REGISTER'
   const [email, setEmail] = useState(pendingRegistration?.email ?? user?.email ?? '');
   const [promoCode, setPromoCode] = useState(pendingRegistration?.promoCode ?? user?.promoCode ?? '');
   const [error, setError] = useState<string | null>(registrationError);
+  const reducedMotion = useReducedMotion();
 
   const [sendOtp, { isLoading: sendingOtp }] = useSendOtpMutation();
   const [completeProfile, { isLoading: savingProfile }] = useCompleteProfileMutation();
@@ -182,20 +256,36 @@ export function CompleteProfileScreen({ mode = 'COMPLETE' }: { mode?: 'REGISTER'
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
-        <CustomHeader onBack={isPreOtpRegister && router.canGoBack() ? () => router.back() : undefined} />
+        <CustomHeader
+          title="Personal Info"
+          align="left"
+          elevated
+          onBack={isPreOtpRegister && router.canGoBack() ? () => router.back() : undefined}
+        />
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <View style={styles.headingWrap}>
-            <Text style={styles.title}>Registration</Text>
-            <Text style={styles.subtitle}>Enter Your personal information</Text>
-          </View>
+          <Animated.View
+            entering={reducedMotion ? undefined : FadeInDown.duration(280)}
+            style={styles.badgeWrap}
+          >
+            <HeroBadge icon="document-text-outline" accentIcon="person" />
+          </Animated.View>
+
+          <Animated.View
+            entering={reducedMotion ? undefined : FadeInDown.delay(50).duration(280)}
+            style={styles.headingWrap}
+          >
+            <Text style={styles.subtitle}>Enter your personal information</Text>
+          </Animated.View>
 
           {error && <ErrorState message={error} />}
 
-          <View style={styles.form}>
-            <TextInput
-              style={styles.input}
+          <Animated.View
+            entering={reducedMotion ? undefined : FadeInDown.delay(90).duration(280)}
+            style={styles.form}
+          >
+            <OutlinedField
+              label="First Name"
               placeholder="First Name"
-              placeholderTextColor={colors.textMuted}
               autoCapitalize="words"
               value={firstName}
               onChangeText={(txt) => {
@@ -203,10 +293,9 @@ export function CompleteProfileScreen({ mode = 'COMPLETE' }: { mode?: 'REGISTER'
                 if (error) setError(null);
               }}
             />
-            <TextInput
-              style={styles.input}
+            <OutlinedField
+              label="Last Name"
               placeholder="Last Name"
-              placeholderTextColor={colors.textMuted}
               autoCapitalize="words"
               value={lastName}
               onChangeText={(txt) => {
@@ -226,10 +315,9 @@ export function CompleteProfileScreen({ mode = 'COMPLETE' }: { mode?: 'REGISTER'
                 }}
               />
             ) : (
-              <TextInput
-                style={[styles.input, isPhoneLocked && styles.inputReadOnly]}
-                placeholder="Phone number"
-                placeholderTextColor={colors.textMuted}
+              <OutlinedField
+                label="Phone Number"
+                placeholder="Phone Number"
                 keyboardType="phone-pad"
                 editable={!isPhoneLocked}
                 value={phoneInput}
@@ -239,10 +327,9 @@ export function CompleteProfileScreen({ mode = 'COMPLETE' }: { mode?: 'REGISTER'
                 }}
               />
             )}
-            <TextInput
-              style={styles.input}
+            <OutlinedField
+              label="Email"
               placeholder="Email"
-              placeholderTextColor={colors.textMuted}
               keyboardType="email-address"
               autoCapitalize="none"
               autoComplete="email"
@@ -257,10 +344,9 @@ export function CompleteProfileScreen({ mode = 'COMPLETE' }: { mode?: 'REGISTER'
 
             <View style={styles.promoWrap}>
               <Text style={styles.promoLabel}>Do you have a promocode ?</Text>
-              <TextInput
-                style={styles.input}
+              <OutlinedField
+                label="Promo Code"
                 placeholder="Enter promo code (Optional)"
-                placeholderTextColor={colors.textMuted}
                 autoCapitalize="characters"
                 autoCorrect={false}
                 value={promoCode}
@@ -270,15 +356,7 @@ export function CompleteProfileScreen({ mode = 'COMPLETE' }: { mode?: 'REGISTER'
                 }}
               />
             </View>
-          </View>
-
-          <View style={styles.btnWrap}>
-            <CustomButton
-              label="Confirm"
-              onPress={() => void handleConfirm()}
-              loading={sendingOtp || savingProfile}
-            />
-          </View>
+          </Animated.View>
 
           {isPreOtpRegister ? (
             <Pressable onPress={() => router.replace('/(auth)/login')} style={styles.switchLink}>
@@ -288,6 +366,14 @@ export function CompleteProfileScreen({ mode = 'COMPLETE' }: { mode?: 'REGISTER'
             </Pressable>
           ) : null}
         </ScrollView>
+
+        <View style={styles.footer}>
+          <CustomButton
+            label="Confirm"
+            onPress={() => void handleConfirm()}
+            loading={sendingOtp || savingProfile}
+          />
+        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -299,59 +385,74 @@ const styles = StyleSheet.create({
   scroll: {
     flexGrow: 1,
     paddingHorizontal: spacing.xl,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.xxl,
-    gap: spacing.xl,
+    paddingTop: spacing.xl,
+    paddingBottom: spacing.xl,
+    gap: spacing.lg,
+  },
+  badgeWrap: {
+    alignItems: 'center',
   },
   headingWrap: {
     alignItems: 'center',
     gap: spacing.xs,
-    marginTop: spacing.xs,
-  },
-  title: {
-    ...typography.title,
-    fontSize: 22,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    textAlign: 'center',
   },
   subtitle: {
     ...typography.meta,
+    fontSize: 12,
     color: colors.textSecondary,
     textAlign: 'center',
   },
   form: {
     gap: spacing.md,
   },
-  input: {
-    minHeight: 50,
-    borderRadius: radii.sm,
-    borderWidth: 1,
-    borderColor: '#EAEAEA',
+  floatingWrap: {
+    position: 'relative',
+    paddingTop: 6,
+  },
+  floatingLabelWrap: {
+    position: 'absolute',
+    top: -1,
+    left: 10,
+    zIndex: 2,
     backgroundColor: colors.surface,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+    paddingHorizontal: 4,
+  },
+  floatingLabel: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: colors.textSecondary,
+  },
+  floatingLabelFocused: {
+    color: colors.accentDark,
+  },
+  input: {
+    minHeight: 46,
+    borderRadius: radii.input,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surface,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
     color: colors.textPrimary,
     ...typography.body,
-    fontSize: 15,
-    ...shadows.card,
+    fontSize: 14,
+  },
+  inputFocused: {
+    borderColor: colors.accentDark,
   },
   inputReadOnly: {
     backgroundColor: colors.surfaceSunken,
     color: colors.textSecondary,
   },
   promoWrap: {
-    gap: spacing.sm,
+    gap: spacing.xs,
     marginTop: spacing.xs,
   },
   promoLabel: {
     ...typography.caption,
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
     color: colors.textPrimary,
-  },
-  btnWrap: {
-    marginTop: spacing.xs,
   },
   switchLink: {
     alignItems: 'center',
@@ -360,4 +461,12 @@ const styles = StyleSheet.create({
   },
   switchText: { ...typography.meta, color: colors.textSecondary },
   switchAccent: { color: colors.accentDark, fontWeight: '600' },
+  footer: {
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.lg,
+    backgroundColor: colors.surfaceSunken,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
 });
