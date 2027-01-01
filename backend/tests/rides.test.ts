@@ -6,7 +6,8 @@ import express, { type RequestHandler } from 'express';
 import request from 'supertest';
 import { io as connect } from 'socket.io-client';
 import { createDevMemoryRedis, setRedisClientForTesting, disconnectRedis } from '../src/config/redis';
-import { DriverModel } from '../src/models';
+import { AuditLogModel, DriverModel, UserModel } from '../src/models';
+import { adminService } from '../src/services/admin.service';
 import { attachDispatch, Ride, rideRoutes } from '../src/routes/rides.routes';
 import { mapsService } from '../src/services/maps.service';
 import { tokenService } from '../src/services/token.service';
@@ -47,6 +48,26 @@ describe('foreground dispatch', () => {
     await mongoose.disconnect();
     await db?.stop();
     vi.restoreAllMocks();
+  });
+
+  it('enforces admin decisions when a driver goes online and protects against stale reviews', async () => {
+    const userId = 'd-review';
+    const actor = { adminId: 'reviewer', role: 'SUPER_ADMIN' };
+    const approve = { decision: 'APPROVE', expectedStatus: 'PENDING_VERIFICATION' } as const;
+    await UserModel.create({ publicId: userId, roles: ['DRIVER'] });
+    await DriverModel.create({ userId });
+    await expect(adminService.reviewDriver(userId, approve, actor)).rejects.toMatchObject({ statusCode: 409 });
+    await DriverModel.updateOne({ userId }, { isProfileComplete: true, accountStatus: 'BLOCKED' });
+    await expect(adminService.reviewDriver(userId, approve, actor)).rejects.toMatchObject({ statusCode: 409 });
+    await DriverModel.updateOne({ userId }, { accountStatus: 'ACTIVE' });
+    await post(userId, 'presence', online).expect(403);
+    await adminService.reviewDriver(userId, { ...approve, decision: 'REJECT' }, actor);
+    await post(userId, 'presence', online).expect(403);
+    await expect(adminService.reviewDriver(userId, approve, actor)).rejects.toMatchObject({ statusCode: 409 });
+    await adminService.reviewDriver(userId, { ...approve, expectedStatus: 'REJECTED' }, actor);
+    await post(userId, 'presence', online).expect(200);
+    await post(userId, 'presence', { online: false }).expect(200);
+    expect(await AuditLogModel.countDocuments({ targetId: userId, actorId: actor.adminId })).toBe(2);
   });
 
   it('filters drivers, sends an invalidation, assigns one winner and verifies the passenger code', async () => {

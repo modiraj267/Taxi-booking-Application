@@ -423,6 +423,19 @@ export const swaggerPaths: Record<string, Record<string, unknown>> = {
       responses: { 200: { description: 'Driver list' }, 401: err('Unauthorized') },
     },
   },
+  '/admin/drivers/{id}/verification': {
+    post: {
+      tags: ['Admin Drivers'], summary: 'Approve or reject a driver for dispatch', security: adminSec,
+      parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+      requestBody: { required: true, content: { 'application/json': { schema: {
+        type: 'object', required: ['decision', 'expectedStatus'], properties: {
+          decision: { type: 'string', enum: ['APPROVE', 'REJECT'] },
+          expectedStatus: { type: 'string', enum: ['PENDING_VERIFICATION', 'REJECTED'] },
+        },
+      } } } },
+      responses: { 200: { description: 'Driver verification and operational status' }, 403: err('Forbidden'), 409: err('Driver unavailable for review') },
+    },
+  },
   '/admin/drivers/{id}': {
     get: {
       tags: ['Admin Drivers'],

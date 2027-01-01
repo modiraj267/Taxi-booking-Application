@@ -12,6 +12,7 @@ export type ActionScope = (typeof ACTION_SCOPES)[number];
 
 export const DRIVER_VERIFICATION_STATUSES = [
   'PENDING_VERIFICATION',
+  'REJECTED',
   'VERIFIED',
   'SUSPENDED',
 ] as const;

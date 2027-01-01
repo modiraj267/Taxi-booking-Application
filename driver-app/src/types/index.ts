@@ -12,7 +12,7 @@ export interface AuthUser {
   accountStatus: 'ACTIVE' | 'SUSPENDED' | 'BLOCKED';
   roles: AppType[];
   appType: AppType;
-  driverStatus?: 'PENDING_VERIFICATION' | 'VERIFIED' | 'SUSPENDED';
+  driverStatus?: 'PENDING_VERIFICATION' | 'REJECTED' | 'VERIFIED' | 'SUSPENDED';
   isDriverVerified?: boolean;
   city?: string | null;
   createdAt: string;

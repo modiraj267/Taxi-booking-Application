@@ -15,6 +15,7 @@ import {
   bulkActionSchema,
   createAdminSchema,
   createRoleSchema,
+  driverReviewSchema,
   listQuerySchema,
   revokeSessionSchema,
   revokeUserSessionsSchema,
@@ -79,6 +80,7 @@ adminRoutes.patch('/customers/:id', authenticateAdmin, requirePermission('custom
 adminRoutes.get('/drivers', authenticateAdmin, requirePermission('drivers.read'), validateQuery(listQuerySchema), adminController.listDrivers);
 adminRoutes.get('/drivers/:id', authenticateAdmin, requirePermission('drivers.read'), adminController.getDriver);
 adminRoutes.patch('/drivers/:id', authenticateAdmin, requirePermission('drivers.manage'), validateBody(updateUserProfileSchema), adminController.updateDriver);
+adminRoutes.post('/drivers/:id/verification', authenticateAdmin, requirePermission('drivers.manage'), validateBody(driverReviewSchema), adminController.reviewDriver);
 
 // Sessions
 adminRoutes.get('/sessions', authenticateAdmin, requirePermission('sessions.read'), validateQuery(listQuerySchema), adminController.listSessions);

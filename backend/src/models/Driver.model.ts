@@ -44,7 +44,7 @@ const driverSchema = new Schema<IDriverProfile>(
     promoCode: { type: String, default: null, uppercase: true, trim: true, maxlength: 32 },
     city: { type: String, default: null, maxlength: 60 },
     isProfileComplete: { type: Boolean, default: false },
-    // Driver KYC/verification is a future phase; applicants never receive operational rights here.
+    // New applicants cannot take rides until an admin approves them.
     verificationStatus: {
       type: String,
       enum: DRIVER_VERIFICATION_STATUSES,

@@ -860,6 +860,39 @@ export const adminService = {
     };
   },
 
+  async reviewDriver(
+    userId: string,
+    input: { decision: 'APPROVE' | 'REJECT'; expectedStatus: 'PENDING_VERIFICATION' | 'REJECTED' },
+    actor: AuditActor,
+    requestId?: string,
+  ) {
+    const approve = input.decision === 'APPROVE';
+    const active = await UserModel.exists({ publicId: userId, roles: 'DRIVER', accountStatus: 'ACTIVE', deletedAt: null });
+    if (!active || (!approve && input.expectedStatus === 'REJECTED')) {
+      throw conflict('CONFLICT', 'This driver is unavailable for review.');
+    }
+    const after = {
+      verificationStatus: approve ? 'VERIFIED' : 'REJECTED',
+      isVerified: approve,
+      isOperational: approve,
+    };
+    // Compare the reviewed status in the write so concurrent decisions cannot overwrite one another.
+    const result = await DriverModel.updateOne({
+      userId, accountStatus: 'ACTIVE', deletedAt: null, isProfileComplete: true,
+      verificationStatus: input.expectedStatus, isVerified: false, isOperational: false,
+    }, { $set: after }, { runValidators: true });
+    if (!result.modifiedCount) {
+      throw conflict('CONFLICT', 'Driver profile is incomplete, restricted or already reviewed. Refresh the list.');
+    }
+    await recordAudit({
+      actorType: 'ADMIN', actorId: actor.adminId, actorRole: actor.role,
+      action: approve ? 'DRIVER_APPROVED' : 'DRIVER_REJECTED',
+      targetType: 'user', targetId: userId, scope: 'DRIVER', requestId,
+      changes: { before: { verificationStatus: input.expectedStatus }, after },
+    });
+    return after;
+  },
+
   async getDriverDetail(id: string) {
     const [user, profile] = await Promise.all([
       UserModel.findOne({ publicId: id }).lean(),

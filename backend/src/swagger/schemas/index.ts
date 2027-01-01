@@ -25,7 +25,7 @@ export const swaggerSchemas = {
       accountStatus: { type: 'string', enum: ['ACTIVE', 'SUSPENDED', 'BLOCKED'] },
       roles: { type: 'array', items: { type: 'string', enum: ['CUSTOMER', 'DRIVER'] } },
       appType: { type: 'string', enum: ['CUSTOMER', 'DRIVER'] },
-      driverStatus: { type: 'string', enum: ['PENDING_VERIFICATION', 'VERIFIED', 'SUSPENDED'], nullable: true },
+      driverStatus: { type: 'string', enum: ['PENDING_VERIFICATION', 'REJECTED', 'VERIFIED', 'SUSPENDED'], nullable: true },
       isDriverVerified: { type: 'boolean', nullable: true },
       city: { type: 'string', nullable: true, example: 'Ahmedabad' },
       createdAt: { type: 'string', format: 'date-time' },

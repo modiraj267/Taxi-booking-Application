@@ -155,6 +155,11 @@ export const adminApi = {
   // Customers & Drivers
   listCustomers: (p: { page: number; pageSize: number; search?: string; status?: string }) =>
     request<PagedResponse<CustomerItem>>(`/api/v1/admin/customers${buildQuery(p)}`),
+  reviewDriver: (id: string, decision: 'APPROVE' | 'REJECT', expectedStatus: string) =>
+    request<{ verificationStatus: string; isVerified: boolean; isOperational: boolean }>(
+      `/api/v1/admin/drivers/${encodeURIComponent(id)}/verification`,
+      { method: 'POST', body: JSON.stringify({ decision, expectedStatus }) },
+    ),
   listDrivers: (p: { page: number; pageSize: number; search?: string; status?: string }) =>
     request<PagedResponse<DriverItem>>(`/api/v1/admin/drivers${buildQuery(p)}`),
 

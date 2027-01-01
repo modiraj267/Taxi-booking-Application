@@ -18,7 +18,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { CustomButton } from '../../components/CustomButton';
-import { useLogoutMutation } from '../../services/api/authApi';
+import { authApi, useLogoutMutation } from '../../services/api/authApi';
 import { endSession } from '../../services/session';
 import { storageService } from '../../services/storageService';
 import { useAppDispatch, useAppSelector } from '../../store';
@@ -90,6 +90,9 @@ export function DriverDashboardScreen() {
   const user = useAppSelector((s) => s.auth.user);
   const [logout, { isLoading }] = useLogoutMutation();
   const [activeTab, setActiveTab] = useState<TabKey>('home');
+  const { data: profile } = authApi.useGetMeQuery(undefined, {
+    skip: activeTab !== 'account', refetchOnMountOrArgChange: true,
+  });
   const [available, setAvailable] = useState(false);
   const [dispatchState, setDispatchState] = useState({ online: false, hasRide: false, hasTrip: false });
   const [navWidth, setNavWidth] = useState(0);
@@ -139,7 +142,7 @@ export function DriverDashboardScreen() {
     .map((p) => p[0]?.toUpperCase() ?? '')
     .join('');
 
-  const statusLabel = (user?.driverStatus ?? 'PENDING_VERIFICATION').replace(/_/g, ' ');
+  const statusLabel = (profile?.driverStatus ?? user?.driverStatus ?? 'PENDING_VERIFICATION').replace(/_/g, ' ');
 
   const handleLogout = async () => {
     const rt = await storageService.getRefreshToken();

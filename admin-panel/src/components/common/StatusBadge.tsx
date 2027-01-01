@@ -5,6 +5,7 @@ const COLORS: Record<string, 'success' | 'warning' | 'error' | 'default' | 'info
   HEALTHY: 'success',
   SUCCESS: 'success',
   VERIFIED: 'success',
+  REJECTED: 'error',
   PENDING_VERIFICATION: 'warning',
   SUSPENDED: 'warning',
   DEGRADED: 'warning',

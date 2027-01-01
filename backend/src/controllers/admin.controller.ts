@@ -322,6 +322,10 @@ export const adminController = {
     res.status(200).json(await adminService.getDriverDetail(String(req.params.id)));
   },
 
+  async reviewDriver(req: Request, res: Response) {
+    res.json(await adminService.reviewDriver(String(req.params.id), req.body, actorFrom(req), req.requestId));
+  },
+
   async updateDriver(req: Request, res: Response) {
     res.status(200).json(
       await adminService.updateUser(String(req.params.id), req.body, actorFrom(req), req.requestId, 'DRIVER'),

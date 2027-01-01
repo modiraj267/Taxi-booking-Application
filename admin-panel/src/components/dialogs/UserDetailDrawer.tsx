@@ -234,7 +234,7 @@ export function UserDetailDrawer({
                       <Typography variant="body2">Name: {data.driverProfile.fullName ?? '—'}</Typography>
                       <Typography variant="body2">City: {data.driverProfile.city ?? '—'}</Typography>
                       <Typography variant="body2">Verification: {data.driverProfile.verificationStatus}</Typography>
-                      <Typography variant="body2">Operational: {data.driverProfile.isOperational ? 'Yes' : 'No (Pending KYC phase)'}</Typography>
+                      <Typography variant="body2">Operational: {data.driverProfile.isOperational ? 'Yes' : 'No'}</Typography>
                       {data.driverProfile.blockReason && <Typography variant="caption" color="error">Block: {data.driverProfile.blockReason}</Typography>}
                       {data.driverProfile.deletionReason && <Typography variant="caption" color="error">Deleted: {data.driverProfile.deletionReason}</Typography>}
                       <Stack direction="row" spacing={1} pt={1}>

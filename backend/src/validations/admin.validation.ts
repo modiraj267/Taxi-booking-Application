@@ -46,6 +46,11 @@ export const listQuerySchema = z.object({
   activeOnly: z.enum(['true', 'false']).optional(),
 });
 
+export const driverReviewSchema = z.object({
+  decision: z.enum(['APPROVE', 'REJECT']),
+  expectedStatus: z.enum(['PENDING_VERIFICATION', 'REJECTED']),
+}).strict();
+
 export const updateUserProfileSchema = z
   .object({
     fullName: z.string().trim().min(2).max(80).optional(),

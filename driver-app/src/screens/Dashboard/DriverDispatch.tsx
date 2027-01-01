@@ -64,7 +64,7 @@ export function DriverDispatch({
     }
     if (!foreground) return;
     let disposed = false;
-    let sentOnline = false;
+    let needsOffline = false;
     let subscription: Location.LocationSubscription | undefined;
     let timer: ReturnType<typeof setInterval> | undefined;
     let sending = false;
@@ -72,12 +72,16 @@ export function DriverDispatch({
     let watchdog: ReturnType<typeof setTimeout> | undefined;
     function queuePresence(body: object, offline = false) {
       const task = presenceQueue.current.then(async () => {
-        if (!offline) {
-          if (disposed) return;
-          // Cleanup must also cover an online request still in flight.
-          sentOnline = true;
+        // Evaluate cleanup after any in-flight online request has settled.
+        if (offline ? !needsOffline : disposed) return;
+        try {
+          await publish({ path: 'presence', body }).unwrap();
+          needsOffline = !offline;
+        } catch (e) {
+          // A lost response may have reached the server. A denied first attempt did not go online.
+          if (!offline && (e as { status?: number }).status !== 403) needsOffline = true;
+          throw e;
         }
-        await publish({ path: 'presence', body }).unwrap();
       });
       presenceQueue.current = task.catch(() => undefined);
       return task;
@@ -154,7 +158,7 @@ export function DriverDispatch({
       current.current = undefined;
       setOnline(false);
       clearTimeout(watchdog);
-      if (sentOnline) void queuePresence({ online: false }, true).catch(() => undefined);
+      void queuePresence({ online: false }, true).catch(() => undefined);
     };
   }, [tracking, foreground, kind, publish]);
 
