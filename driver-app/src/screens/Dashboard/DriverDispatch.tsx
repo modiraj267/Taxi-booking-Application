@@ -26,6 +26,7 @@ export function DriverDispatch({ visible, onRequest }: { visible: boolean; onReq
   const current = useRef<LatLng | undefined>(undefined);
   const actionPending = useRef(false);
   const presenceQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const permissionRequested = useRef(false);
 
   const showHome = useRef(onRequest);
   showHome.current = onRequest;
@@ -34,8 +35,13 @@ export function DriverDispatch({ visible, onRequest }: { visible: boolean; onReq
   }, [trip?.id]);
   useEffect(() => { setOtp(''); }, [trip?.id]);
   useEffect(() => {
-    if (!tracking || !foreground) return;
+    if (!tracking) {
+      permissionRequested.current = false;
+      return;
+    }
+    if (!foreground) return;
     let disposed = false;
+    let sentOnline = false;
     let subscription: Location.LocationSubscription | undefined;
     let timer: ReturnType<typeof setInterval> | undefined;
     let sending = false;
@@ -43,7 +49,12 @@ export function DriverDispatch({ visible, onRequest }: { visible: boolean; onReq
     let watchdog: ReturnType<typeof setTimeout> | undefined;
     function queuePresence(body: object, offline = false) {
       const task = presenceQueue.current.then(async () => {
-        if (!disposed || offline) await publish({ path: 'presence', body }).unwrap();
+        if (!offline) {
+          if (disposed) return;
+          // Cleanup must also cover an online request still in flight.
+          sentOnline = true;
+        }
+        await publish({ path: 'presence', body }).unwrap();
       });
       presenceQueue.current = task.catch(() => undefined);
       return task;
@@ -83,8 +94,15 @@ export function DriverDispatch({ visible, onRequest }: { visible: boolean; onReq
     }
     async function watch() {
       try {
-        if (!(await Location.requestForegroundPermissionsAsync()).granted ||
-            !(await Location.hasServicesEnabledAsync())) throw new Error();
+        let permission = await Location.getForegroundPermissionsAsync();
+        if (disposed) return;
+        // The permission dialog can background the app and restart this effect.
+        if (!permission.granted && permission.canAskAgain && !permissionRequested.current) {
+          permissionRequested.current = true;
+          permission = await Location.requestForegroundPermissionsAsync();
+          if (disposed) return;
+        }
+        if (!permission.granted || !(await Location.hasServicesEnabledAsync())) throw new Error();
         if (disposed) return;
         subscription = await Location.watchPositionAsync({
           accuracy: Location.Accuracy.High, timeInterval: 5000, distanceInterval: 0,
@@ -113,7 +131,7 @@ export function DriverDispatch({ visible, onRequest }: { visible: boolean; onReq
       current.current = undefined;
       setOnline(false);
       clearTimeout(watchdog);
-      void queuePresence({ online: false }, true).catch(() => undefined);
+      if (sentOnline) void queuePresence({ online: false }, true).catch(() => undefined);
     };
   }, [tracking, foreground, kind, publish]);
 
